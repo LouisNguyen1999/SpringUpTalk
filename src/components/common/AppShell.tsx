@@ -1,4 +1,4 @@
-import { BookHeart, Code2, FilePenLine, Home, Library, Settings, TriangleAlert } from 'lucide-react';
+import { BookHeart, BookOpenText, Code2, FilePenLine, Home, Library, Settings, TriangleAlert } from 'lucide-react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useProgressStore } from '../../store/progress-store';
 
@@ -9,6 +9,7 @@ const nav = [
   { to: '/vocabulary', label: 'Luyện từ', icon: BookHeart },
   { to: '/writing', label: 'Viết', icon: FilePenLine },
   { to: '/it-english', label: 'IT English', icon: Code2 },
+  { to: '/long-form', label: 'Lessons', icon: BookOpenText },
   { to: '/settings', label: 'Cài đặt', icon: Settings },
 ];
 

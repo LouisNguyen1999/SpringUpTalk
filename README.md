@@ -42,6 +42,8 @@ Writing Practice bổ sung 500 bài luyện viết đoạn riêng (300 Daily, 20
 
 **IT English Conversation Practice** là module riêng gồm đúng 30 hội thoại nghề IT theo bốn cấp độ. Mở **IT English** trong điều hướng, luyện từng câu bằng nhận dạng giọng nói của trình duyệt khi được hỗ trợ hoặc chuyển sang Writing; tiến độ từng câu được lưu cùng progress cục bộ. Kết quả Speaking chỉ đối chiếu transcript và không chấm phát âm. Chạy `npm run it-english:validate` để kiểm tra đủ 30 topic và schema nội dung.
 
+**Long-form English Lessons** luyện dịch ngược từ tiếng Việt theo các đoạn song ngữ ngắn, với đáp án tiếng Anh chỉ hiện sau khi đạt hoặc hết ba lần thử. Nội dung tải theo batch khi mở bài; progress lưu theo topic/segment và giữ các lần luyện lại. Chạy `npm run long-form:validate` để kiểm tra lesson đã xuất bản; `npm run long-form:validate:complete` yêu cầu đủ 160 lesson. Hai batch đầu hiện có 6 lesson đã vượt kiểm tra độ dài; 154 lesson còn lại chưa được biên soạn.
+
 ## Cấu trúc
 
 ```text
@@ -65,6 +67,6 @@ Dùng `npm run content:new-topic -- --help` để tạo khung có TODO bắt bu�
 
 ## Chấm câu và lưu dữ liệu
 
-Quy trình chấm được mô tả trong [ANSWER_EVALUATION.md](ANSWER_EVALUATION.md). Một conversation chỉ hoàn thành khi cả Person A và Person B đã hoàn thành; role progress được lưu độc lập và replay không nhận lại completion bonus. Review dài hạn dùng các mốc ngay lập tức/1/3/7/14 ngày theo mastery. Progress dùng Zustand persist vào legacy key `lingotalk-progress` trong localStorage để người dùng hiện tại không mất dữ liệu; schema đang ở V14 và lượt luyện luôn vô hạn. Static vocabulary definitions không được sao chép vào progress; chỉ custom definition, generated/edited practice và disabled IDs được lưu cục bộ. Writing chỉ lưu draft/attempt/mastery/idea weakness, feedback category, skill mastery và Path preference/current unit theo topic ID; Daily và IT English chỉ lưu tham chiếu nội dung cùng progress gọn. Tra cứu online chỉ gửi term/segment ngắn tới các public providers khi người dùng chủ động bấm lookup/refresh. Xem [TWO_SIDED_PROGRESS.md](TWO_SIDED_PROGRESS.md) và [DAILY_LEARNING_ENGINE.md](DAILY_LEARNING_ENGINE.md).
+Quy trình chấm được mô tả trong [ANSWER_EVALUATION.md](ANSWER_EVALUATION.md). Một conversation chỉ hoàn thành khi cả Person A và Person B đã hoàn thành; role progress được lưu độc lập và replay không nhận lại completion bonus. Review dài hạn dùng các mốc ngay lập tức/1/3/7/14 ngày theo mastery. Progress dùng Zustand persist vào legacy key `lingotalk-progress` trong localStorage để người dùng hiện tại không mất dữ liệu; schema đang ở V15 và lượt luyện luôn vô hạn. Static vocabulary definitions không được sao chép vào progress; chỉ custom definition, generated/edited practice và disabled IDs được lưu cục bộ. Writing chỉ lưu draft/attempt/mastery/idea weakness, feedback category, skill mastery và Path preference/current unit theo topic ID; Daily, IT English và long-form chỉ lưu tham chiếu nội dung cùng progress gọn. Tra cứu online chỉ gửi term/segment ngắn tới các public providers khi người dùng chủ động bấm lookup/refresh. Xem [TWO_SIDED_PROGRESS.md](TWO_SIDED_PROGRESS.md) và [DAILY_LEARNING_ENGINE.md](DAILY_LEARNING_ENGINE.md).
 
 Kiến trúc, test và hướng mở rộng nằm trong [ARCHITECTURE.md](ARCHITECTURE.md), [TESTING.md](TESTING.md), và [ROADMAP.md](ROADMAP.md).

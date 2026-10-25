@@ -30,9 +30,12 @@ import { localDateKey } from '../utils/local-date';
 import { masteryResultForEvaluation, updateWritingSkillMastery } from '../engine/writing-mastery';
 import { canAttemptSentence, updateSentenceProgress } from '../engine/it-english/progression';
 import { itEnglishTopics } from '../data/it-english/curriculum';
+import { longFormTopicById, longFormTopics } from '../data/long-form/catalog';
+import { beginLongFormRun, updateLongFormSegmentProgress } from '../engine/long-form/progression';
+import type { LongFormTopicProgress } from '../data/long-form/types';
 
 const TODAY = () => localDateKey();
-export const CURRENT_PROGRESS_VERSION = 14;
+export const CURRENT_PROGRESS_VERSION = 15;
 export const CONVERSATION_MASTERY_BONUS = 10;
 
 export const defaultSettings: UserSettings = {
@@ -64,6 +67,7 @@ export const defaultProgress: UserProgress = {
   writingCurrentUnitId: undefined,
   writingSkillProgress: {},
   itEnglishProgress: {},
+  longFormProgress: {},
   achievements: [],
   favorites: [],
   dailyGoal: 20,
@@ -252,6 +256,7 @@ export function migrateProgress(value: unknown, version: number): UserProgress {
   }
   base.writingSkillProgress = base.writingSkillProgress ?? {};
   base.itEnglishProgress = base.itEnglishProgress ?? {};
+  base.longFormProgress = base.longFormProgress ?? {};
   return { ...base, version: CURRENT_PROGRESS_VERSION };
 }
 
@@ -288,6 +293,9 @@ export interface RoleCompletionOutcome {
 
 interface ProgressActions {
   recordITEnglishAttempt: (topicId: string, sentenceId: string, mode: ITEnglishMode, result: ITEnglishAttemptResult) => void;
+  startLongFormTopic: (topicId: string) => void;
+  replayLongFormTopic: (topicId: string) => void;
+  recordLongFormAttempt: (topicId: string, segmentId: string, segmentIndex: number, segmentCount: number, mode: ITEnglishMode, result: ITEnglishAttemptResult) => void;
   recordAnswer: (payload: AnswerPayload) => void;
   completeConversationRole: (payload: CompleteRolePayload) => RoleCompletionOutcome;
   setDailyGoal: (goal: number) => void;
@@ -378,6 +386,43 @@ export const useProgressStore = create<ProgressStore>()(
               [topicId]: { sentences: { ...topicProgress.sentences, [sentenceId]: sentence } },
             },
           };
+        }),
+      startLongFormTopic: (topicId) =>
+        set((state) => {
+          const topic = longFormTopicById.get(topicId);
+          if (!topic || state.longFormProgress[topicId]?.runs.length) return state;
+          const categoryTopics = longFormTopics.filter((item) => item.category === topic.category);
+          const topicIndex = categoryTopics.findIndex((item) => item.id === topicId);
+          if (topicIndex > 0 && !state.longFormProgress[categoryTopics[topicIndex - 1]!.id]?.runs.some((run) => run.completedAt)) return state;
+          const next = beginLongFormRun(undefined, new Date().toISOString());
+          return { longFormProgress: { ...state.longFormProgress, [topicId]: next } };
+        }),
+      replayLongFormTopic: (topicId) =>
+        set((state) => {
+          const topic = longFormTopicById.get(topicId);
+          const previous: LongFormTopicProgress | undefined = state.longFormProgress[topicId];
+          if (!topic || !previous?.runs.at(-1)?.completedAt) return state;
+          const next = beginLongFormRun(previous, new Date().toISOString());
+          return { longFormProgress: { ...state.longFormProgress, [topicId]: next } };
+        }),
+      recordLongFormAttempt: (topicId, segmentId, segmentIndex, segmentCount, mode, result) =>
+        set((state) => {
+          const topic = longFormTopicById.get(topicId);
+          if (!topic || segmentCount !== topic.segmentCount || segmentIndex < 0 || segmentIndex >= segmentCount
+            || segmentId !== `${topicId}-s${String(segmentIndex + 1).padStart(2, '0')}`) return state;
+          const categoryTopics = longFormTopics.filter((item) => item.category === topic.category);
+          const topicIndex = categoryTopics.findIndex((item) => item.id === topicId);
+          if (topicIndex > 0 && !state.longFormProgress[categoryTopics[topicIndex - 1]!.id]?.runs.some((run) => run.completedAt)) return state;
+          const previous = state.longFormProgress[topicId];
+          const run = previous?.runs.at(-1);
+          if (!run || run.completedAt) return state;
+          const nextSegmentIndex = Array.from({ length: segmentCount }, (_, index) => index).find((index) => {
+            const saved = run.segments[`${topicId}-s${String(index + 1).padStart(2, '0')}`];
+            return !saved?.passed && !saved?.revealedAfterLimit;
+          });
+          if (nextSegmentIndex !== segmentIndex) return state;
+          const updated = updateLongFormSegmentProgress(previous, segmentId, mode, result, new Date().toISOString(), segmentCount);
+          return { longFormProgress: { ...state.longFormProgress, [topicId]: updated } };
         }),
       recordAnswer: (payload) =>
         set((state) => {

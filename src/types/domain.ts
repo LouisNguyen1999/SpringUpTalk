@@ -1,3 +1,5 @@
+import type { LongFormTopicProgress } from '../data/long-form/types';
+
 export type Difficulty = 'A1' | 'A2' | 'B1' | 'B2';
 export type Speaker = 'A' | 'B';
 export type LearningRole = Speaker;
@@ -819,6 +821,7 @@ export interface UserProgress {
   writingCurrentUnitId?: string;
   writingSkillProgress: Partial<Record<WritingMasterySkill, WritingSkillProgress>>;
   itEnglishProgress: Record<string, ITEnglishProgress>;
+  longFormProgress: Record<string, LongFormTopicProgress>;
   achievements: string[];
   favorites: string[];
   dailyGoal: number;

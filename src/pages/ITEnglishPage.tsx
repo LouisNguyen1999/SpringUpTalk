@@ -13,7 +13,7 @@ export default function ITEnglishPage() {
     <h1>Practise the conversations engineers have at work.</h1>
     <p className="subhead">Read each exchange, then practise one sentence at a time with Speaking or Writing. Your progress is saved on this device.</p>
     <section className="it-english-intro card" aria-label="Practice modes">
-      <div><span className="it-mode-icon"><Mic /></span><div><b>Speaking</b><p>Listen with browser audio and match a recognized transcript when speech recognition is available.</p></div></div>
+      <div><span className="it-mode-icon"><Mic /></span><div><b>Speaking</b><p>Say the English sentence and match a recognized transcript when speech recognition is available.</p></div></div>
       <div><span className="it-mode-icon"><PenLine /></span><div><b>Writing</b><p>Type the sentence exactly. Case, punctuation, and repeated spaces do not affect a match.</p></div></div>
       <div className="it-curriculum-progress"><b>{completeCount} / 30 topics completed</b><ProgressBar value={completeCount} max={30} /></div>
     </section>

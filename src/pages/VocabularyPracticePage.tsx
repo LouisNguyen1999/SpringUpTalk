@@ -168,9 +168,10 @@ export default function VocabularyPracticePage() {
   useEffect(() => {
     let active = true;
     const custom = customVocabulary.find((item) => item.id === id);
+    const staticVocabulary = id.startsWith('vocab:');
     Promise.all([
       custom ? Promise.resolve(custom) : vocabularyRepository.getById(id),
-      custom ? Promise.resolve([]) : vocabularyRepository.getPracticeItems(id, requestedSense),
+      staticVocabulary ? vocabularyRepository.getPracticeItems(id, requestedSense) : Promise.resolve([]),
     ]).then(([word, staticPractice]) => {
       if (active) {
         const localPractice = customVocabularyPractice.filter(

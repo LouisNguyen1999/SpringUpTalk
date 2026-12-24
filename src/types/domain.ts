@@ -1,6 +1,6 @@
 import type { LongFormTopicProgress } from '../data/long-form/types';
 
-export type Difficulty = 'A1' | 'A2' | 'B1' | 'B2';
+export type Difficulty = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2';
 export type Speaker = 'A' | 'B';
 export type LearningRole = Speaker;
 export type CommunicativeIntent =
@@ -147,6 +147,7 @@ export interface VocabularyEntry {
   type: VocabularyType;
   partOfSpeech?: string;
   ipa?: string;
+  pronunciationAudioUrl?: string;
   meanings: VocabularyMeaning[];
   definitionEnglish?: string;
   explanationVietnamese?: string;
@@ -162,6 +163,7 @@ export interface VocabularyEntry {
   custom?: boolean;
   sourceReferences?: VocabularySourceReference[];
   lookupUpdatedAt?: string;
+  updatedAt?: string;
 }
 
 export interface VocabularySummary {

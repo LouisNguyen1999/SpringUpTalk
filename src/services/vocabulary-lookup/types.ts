@@ -7,7 +7,7 @@ import type {
 } from '../../types/domain';
 
 export type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
-export type VocabularyLevelChoice = 'easy' | 'normal' | 'advanced' | 'mixed';
+export type VocabularyLevelChoice = Difficulty | 'mixed' | 'easy' | 'normal' | 'advanced';
 
 export interface VocabularyLookupResult {
   term: string;
@@ -15,6 +15,8 @@ export interface VocabularyLookupResult {
   partOfSpeech?: string;
   type?: VocabularyType;
   ipa?: string;
+  pronunciationAudioUrl?: string;
+  meanings?: Array<{ definitionEnglish: string; partOfSpeech?: string }>;
   examples: Array<{ english: string; context?: string; source: VocabularySourceReference }>;
   synonyms: string[];
   antonyms: string[];
@@ -41,6 +43,14 @@ export interface VocabularyLookupBundle {
   practice: VocabularyPracticeItem[];
   providersTried: string[];
   providerUsed: string;
+  translationProvider?: string;
+  examplesRetrieved: number;
+  status: 'exact-dictionary-match' | 'phrase-match' | 'partial-dictionary-match' | 'translation-fallback' | 'partial-lookup';
+  lookupExplanation?: string;
+  expressionStructure?: string[];
+  componentAnalysis?: string[];
+  componentSourceReferences?: VocabularySourceReference[];
+  usageExplanation?: string;
 }
 
 export interface LookupVocabularyOptions {
@@ -53,11 +63,13 @@ export interface LookupVocabularyOptions {
   existingCanonicalAnswers?: string[];
   timeoutMs?: number;
   now?: () => Date;
+  onStage?: (stage: 'definition' | 'examples' | 'translation') => void;
 }
 
 export type VocabularyLookupErrorCode =
   | 'offline'
   | 'timeout'
+  | 'rate-limited'
   | 'no-result'
   | 'providers-unavailable'
   | 'translation-unavailable'
@@ -78,4 +90,10 @@ export const LEVELS_BY_CHOICE: Record<VocabularyLevelChoice, Difficulty[]> = {
   normal: ['A2', 'B1'],
   advanced: ['B1', 'B2'],
   mixed: ['A1', 'A2', 'B1', 'B2'],
+  A1: ['A1'],
+  A2: ['A2'],
+  B1: ['B1'],
+  B2: ['B2'],
+  C1: ['C1'],
+  C2: ['C2'],
 };

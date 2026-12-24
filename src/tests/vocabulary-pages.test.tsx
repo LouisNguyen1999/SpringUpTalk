@@ -1,17 +1,21 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import AddCustomVocabularyPage from '../pages/AddCustomVocabularyPage';
 import VocabularyDetailPage from '../pages/VocabularyDetailPage';
 import VocabularyPage from '../pages/VocabularyPage';
 import VocabularyPracticePage from '../pages/VocabularyPracticePage';
+import * as vocabularyLookup from '../services/vocabulary-lookup';
 import { defaultProgress, useProgressStore } from '../store/progress-store';
+import type { VocabularyEntry } from '../types/domain';
 
 describe('vocabulary pages', () => {
   beforeEach(() => {
     localStorage.clear();
     useProgressStore.setState(defaultProgress);
   });
+
+  afterEach(() => vi.restoreAllMocks());
 
   it('searches the offline repository and offers honest custom entry for unknown terms', () => {
     const { unmount } = render(
@@ -46,6 +50,252 @@ describe('vocabulary pages', () => {
     expect(screen.getByRole('heading', { name: 'Vocabulary Practice' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Bắt đầu luyện ngay' })).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: /Luyện ngay/ })).toHaveLength(6);
+  });
+
+  it('quick-adds a vocabulary item from an empty search and shows it in the notebook', async () => {
+    useProgressStore.getState().addVocabulary('vocab:deadline', 'existing-test');
+    const existingProgress = useProgressStore
+      .getState()
+      .vocabulary.find((item) => item.id === 'vocab:deadline');
+
+    render(
+      <MemoryRouter initialEntries={['/vocabulary']}>
+        <Routes>
+          <Route path="/vocabulary" element={<VocabularyPage />} />
+          <Route path="/vocabulary/custom" element={<AddCustomVocabularyPage />} />
+          <Route path="/vocabulary/:vocabularyId" element={<VocabularyDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByLabelText('Tìm một từ hoặc cụm từ')).toHaveValue('');
+    fireEvent.click(screen.getByRole('link', { name: 'Thêm từ mới' }));
+    expect(await screen.findByRole('heading', { name: '+ Thêm từ mới' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Vocabulary'), { target: { value: 'latency' } });
+    fireEvent.change(screen.getByLabelText('Vietnamese meaning'), { target: { value: 'độ trễ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu từ' }));
+
+    expect(await screen.findByRole('heading', { name: 'latency' })).toBeInTheDocument();
+    expect(useProgressStore.getState().customVocabulary).toHaveLength(1);
+    expect(useProgressStore.getState().vocabulary.find((item) => item.id === 'vocab:deadline'))
+      .toEqual(existingProgress);
+    fireEvent.click(screen.getByRole('link', { name: 'Vocabulary Practice' }));
+    expect(await screen.findByRole('link', { name: 'latency' })).toBeInTheDocument();
+  });
+
+  it('opens the shared form in edit mode and updates fields/examples without changing progress or ID', async () => {
+    const saved: VocabularyEntry = {
+      id: 'custom:phrase-stable', term: 'phrase stable', normalizedTerm: 'phrase stable', type: 'phrase',
+      meanings: [{ id: 'custom:phrase-stable:sense-1', meaning: 'nghĩa cũ', explanationVietnamese: 'Ghi chú ngữ pháp cũ' }],
+      definitionEnglish: 'old definition', explanationVietnamese: 'Ghi chú cũ', collocations: ['old pattern'], phrases: [], wordFamily: [],
+      synonyms: [], antonyms: [], examples: Array.from({ length: 5 }, (_unused, index) => ({
+        id: `custom:phrase-stable:example-${index + 1}`, english: `Old sentence ${index + 1}.`, vietnamese: `Câu cũ ${index + 1}.`,
+      })), cefr: 'A2', tags: ['Custom'], sourceTopicIds: ['work'], custom: true,
+    };
+    useProgressStore.getState().addCustomVocabulary(saved);
+    useProgressStore.getState().addVocabulary(saved.id, 'existing-topic');
+    useProgressStore.setState((state) => ({
+      vocabulary: state.vocabulary.map((item) => item.id === saved.id
+        ? { ...item, timesSeen: 7, timesCorrect: 5, practiceCount: 9, mastery: 'mastered', nextReviewAt: '2026-12-30' }
+        : item),
+    }));
+    const beforeProgress = useProgressStore.getState().vocabulary.find((item) => item.id === saved.id);
+
+    render(
+      <MemoryRouter initialEntries={[`/vocabulary/${saved.id}`]}>
+        <Routes>
+          <Route path="/vocabulary" element={<VocabularyPage />} />
+          <Route path="/vocabulary/custom" element={<AddCustomVocabularyPage />} />
+          <Route path="/vocabulary/:vocabularyId" element={<VocabularyDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole('link', { name: /Chỉnh sửa/ }));
+    expect(await screen.findByRole('heading', { name: 'Chỉnh sửa vocabulary' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Vocabulary')).toHaveValue('phrase stable');
+    expect(screen.getByLabelText('Vietnamese meaning')).toHaveValue('nghĩa cũ');
+    expect(screen.getByLabelText('Mức từ vựng')).toHaveValue('A2');
+    expect(screen.getByLabelText('English sentence 5')).toHaveValue('Old sentence 5.');
+    fireEvent.change(screen.getByLabelText('Vocabulary'), { target: { value: 'renamed phrase' } });
+    fireEvent.change(screen.getByLabelText('Vietnamese meaning'), { target: { value: 'nghĩa mới' } });
+    fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'idiom' } });
+    fireEvent.change(screen.getByLabelText('Mức từ vựng'), { target: { value: 'C1' } });
+    fireEvent.change(screen.getByLabelText('Note / usage note (Vietnamese)'), { target: { value: 'Ghi chú mới' } });
+    fireEvent.change(screen.getByLabelText('English sentence 1'), { target: { value: 'A revised sentence.' } });
+    fireEvent.change(screen.getByLabelText('Vietnamese translation 1'), { target: { value: 'Câu đã sửa.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+
+    expect(await screen.findByRole('heading', { name: 'renamed phrase' })).toBeInTheDocument();
+    const updated = useProgressStore.getState().customVocabulary.find((item) => item.id === saved.id);
+    expect(updated).toMatchObject({ id: saved.id, term: 'renamed phrase', type: 'idiom', cefr: 'C1', explanationVietnamese: 'Ghi chú mới' });
+    expect(updated?.examples).toHaveLength(5);
+    expect(updated?.examples[0]).toMatchObject({ id: saved.examples[0]?.id, english: 'A revised sentence.', vietnamese: 'Câu đã sửa.' });
+    expect(updated?.examples[4]?.english).toBe('Old sentence 5.');
+    expect(updated?.sourceTopicIds).toEqual(['work']);
+    expect(useProgressStore.getState().vocabulary.find((item) => item.id === saved.id)).toEqual(beforeProgress);
+    fireEvent.click(screen.getByRole('link', { name: 'Vocabulary Practice' }));
+    fireEvent.change(await screen.findByLabelText('Tìm một từ hoặc cụm từ'), { target: { value: 'renamed phrase' } });
+    expect(screen.getAllByRole('link', { name: 'renamed phrase' }).length).toBeGreaterThan(0);
+  });
+
+  it('warns and blocks a duplicate expression while editing', async () => {
+    const saved: VocabularyEntry = {
+      id: 'custom:editing-duplicate', term: 'editing duplicate', normalizedTerm: 'editing duplicate', type: 'word',
+      meanings: [{ id: 'sense', meaning: 'meaning' }], collocations: [], phrases: [], wordFamily: [], synonyms: [], antonyms: [], examples: [], tags: [], sourceTopicIds: [], custom: true,
+    };
+    useProgressStore.getState().addCustomVocabulary(saved);
+    render(
+      <MemoryRouter initialEntries={[`/vocabulary/custom?edit=${saved.id}`]}>
+        <Routes>
+          <Route path="/vocabulary/custom" element={<AddCustomVocabularyPage />} />
+          <Route path="/vocabulary/:vocabularyId" element={<VocabularyDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.change(await screen.findByLabelText('Vocabulary'), { target: { value: 'deadline' } });
+    expect(screen.getByText(/đã tồn tại/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Lưu thay đổi' })).toBeDisabled();
+    expect(useProgressStore.getState().customVocabulary[0]?.term).toBe('editing duplicate');
+  });
+
+  it('edits a built-in saved vocabulary item through the same form and keeps its built-in ID', async () => {
+    useProgressStore.getState().addVocabulary('vocab:deadline', 'work');
+    render(
+      <MemoryRouter initialEntries={['/vocabulary/vocab:deadline']}>
+        <Routes>
+          <Route path="/vocabulary/custom" element={<AddCustomVocabularyPage />} />
+          <Route path="/vocabulary/:vocabularyId" element={<VocabularyDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole('link', { name: /Chỉnh sửa/ }));
+    expect(await screen.findByRole('heading', { name: 'Chỉnh sửa vocabulary' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Vietnamese meaning'), { target: { value: 'hạn chót đã cập nhật' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+    expect(await screen.findByRole('heading', { name: 'deadline' })).toBeInTheDocument();
+    expect(useProgressStore.getState().customVocabulary.find((item) => item.id === 'vocab:deadline')?.meanings[0]?.meaning)
+      .toBe('hạn chót đã cập nhật');
+    expect(useProgressStore.getState().vocabulary.find((item) => item.id === 'vocab:deadline')).toBeDefined();
+  });
+
+  it('cancels edit drafts without changing the saved entry', async () => {
+    const saved: VocabularyEntry = {
+      id: 'custom:cancel-edit', term: 'cancel edit', normalizedTerm: 'cancel edit', type: 'word',
+      meanings: [{ id: 'sense', meaning: 'cũ' }], collocations: [], phrases: [], wordFamily: [], synonyms: [], antonyms: [], examples: [], tags: [], sourceTopicIds: [], custom: true,
+    };
+    useProgressStore.getState().addCustomVocabulary(saved);
+    render(
+      <MemoryRouter initialEntries={[`/vocabulary/custom?edit=${saved.id}`]}>
+        <Routes>
+          <Route path="/vocabulary/custom" element={<AddCustomVocabularyPage />} />
+          <Route path="/vocabulary/:vocabularyId" element={<VocabularyDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.change(await screen.findByLabelText('Vietnamese meaning'), { target: { value: 'draft only' } });
+    fireEvent.click(screen.getByRole('link', { name: 'Hủy' }));
+    expect(await screen.findByRole('heading', { name: 'cancel edit' })).toBeInTheDocument();
+    expect(useProgressStore.getState().customVocabulary[0]?.meanings[0]?.meaning).toBe('cũ');
+  });
+
+  it('keeps online lookup results in the edit draft until Save is pressed', async () => {
+    const saved: VocabularyEntry = {
+      id: 'custom:lookup-draft', term: 'lookup draft', normalizedTerm: 'lookup draft', type: 'word',
+      meanings: [{ id: 'sense', meaning: 'saved meaning' }], collocations: [], phrases: [], wordFamily: [], synonyms: [], antonyms: [], examples: [], tags: [], sourceTopicIds: [], custom: true,
+    };
+    useProgressStore.getState().addCustomVocabulary(saved);
+    const lookupSpy = vi.spyOn(vocabularyLookup, 'lookupVocabularyOnline').mockResolvedValue({
+      entry: { ...saved, meanings: [{ id: 'sense', meaning: 'lookup draft meaning' }] },
+      practice: [], providersTried: ['Mock'], providerUsed: 'Mock', examplesRetrieved: 0,
+      status: 'exact-dictionary-match',
+    });
+    render(
+      <MemoryRouter initialEntries={[`/vocabulary/custom?edit=${saved.id}`]}>
+        <Routes><Route path="/vocabulary/custom" element={<AddCustomVocabularyPage />} /></Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /Tra cứu online/ }));
+    expect(await screen.findByLabelText('Vietnamese meaning')).toHaveValue('lookup draft meaning');
+    expect(lookupSpy).toHaveBeenCalledWith('lookup draft', expect.any(Object));
+    expect(useProgressStore.getState().customVocabulary[0]?.meanings[0]?.meaning).toBe('saved meaning');
+  });
+
+  it('reviews editable online results and saves all five examples with the selected level', async () => {
+    useProgressStore.getState().addVocabulary('vocab:deadline', 'existing-test');
+    const existingProgress = useProgressStore.getState().vocabulary.find((item) => item.id === 'vocab:deadline');
+    const source = { provider: 'Tatoeba', url: 'https://tatoeba.org/en/sentences/show/1', license: 'CC BY 2.0 FR', retrievedAt: '2026-12-24T00:00:00.000Z' };
+    const entry: VocabularyEntry = {
+      id: 'custom:lookforwardto', term: 'look forward to', normalizedTerm: 'look forward to', type: 'phrasal-verb',
+      partOfSpeech: 'verb', ipa: '/lʊk ˈfɔːrwərd tuː/', meanings: [{ id: 'custom:lookforwardto:sense-1', meaning: 'mong chờ' }],
+      definitionEnglish: 'to anticipate with pleasure', explanationVietnamese: 'mong chờ', collocations: [], phrases: [], wordFamily: [],
+      synonyms: [], antonyms: [], examples: Array.from({ length: 5 }, (_unused, index) => ({
+        id: `custom:lookforwardto:online-example-${index + 1}`,
+        english: `We look forward to the event ${index + 1}.`, vietnamese: `Chúng tôi mong chờ sự kiện ${index + 1}.`,
+        sourceReferences: [source],
+      })), cefr: 'C1', tags: ['Custom', 'Online lookup'], sourceTopicIds: [], custom: true,
+      sourceReferences: [{ ...source, provider: 'Wiktionary', url: 'https://en.wiktionary.org/wiki/look_forward_to' }], lookupUpdatedAt: '2026-12-24T00:00:00.000Z',
+    };
+    const lookupSpy = vi.spyOn(vocabularyLookup, 'lookupVocabularyOnline').mockResolvedValue({
+      entry, practice: [], providersTried: ['Wiktionary'], providerUsed: 'Wiktionary', translationProvider: 'MyMemory', examplesRetrieved: 5,
+    });
+    render(
+      <MemoryRouter initialEntries={['/vocabulary/custom']}>
+        <Routes>
+          <Route path="/vocabulary/custom" element={<AddCustomVocabularyPage />} />
+          <Route path="/vocabulary/:vocabularyId" element={<VocabularyDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.change(screen.getByLabelText('Vocabulary'), { target: { value: 'look forward to' } });
+    fireEvent.change(screen.getByLabelText('Mức từ vựng'), { target: { value: 'C1' } });
+    fireEvent.click(screen.getByRole('button', { name: /Tra cứu online/ }));
+    expect(await screen.findByText(/5\/5 ví dụ từ nguồn công khai/)).toBeInTheDocument();
+    expect(lookupSpy).toHaveBeenCalledWith('look forward to', expect.objectContaining({ level: 'C1' }));
+    expect(screen.getByLabelText('English sentence 1')).toHaveValue('We look forward to the event 1.');
+    fireEvent.change(screen.getByLabelText('English sentence 1'), { target: { value: 'I look forward to meeting my team.' } });
+    fireEvent.change(screen.getByLabelText('Vietnamese translation 1'), { target: { value: 'Tôi mong chờ gặp nhóm của mình.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa ví dụ 2' }));
+    expect(screen.getByLabelText('English sentence 2')).toHaveValue('');
+    fireEvent.change(screen.getByLabelText('English sentence 2'), { target: { value: 'I look forward to the results.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu từ' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/cần có cả câu tiếng Anh và bản dịch tiếng Việt/);
+    expect(useProgressStore.getState().customVocabulary).toHaveLength(0);
+    fireEvent.change(screen.getByLabelText('Vietnamese translation 2'), { target: { value: 'Tôi mong chờ kết quả.' } });
+    fireEvent.click(screen.getByRole('button', { name: /Lưu từ/ }));
+
+    expect(await screen.findByRole('heading', { name: 'look forward to' })).toBeInTheDocument();
+    const saved = useProgressStore.getState().customVocabulary[0];
+    expect(saved?.cefr).toBe('C1');
+    expect(saved?.examples).toHaveLength(5);
+    expect(saved?.examples[0]).toMatchObject({ english: 'I look forward to meeting my team.', vietnamese: 'Tôi mong chờ gặp nhóm của mình.' });
+    expect(saved?.examples.every((item) => item.sourceReferences?.[0]?.provider === 'Tatoeba')).toBe(true);
+    expect(useProgressStore.getState().vocabulary.find((item) => item.id === 'vocab:deadline')).toEqual(existingProgress);
+    vi.restoreAllMocks();
+  });
+
+  it('prevents repeated lookup submissions while a lookup is pending', async () => {
+    let resolveLookup: ((value: Awaited<ReturnType<typeof vocabularyLookup.lookupVocabularyOnline>>) => void) | undefined;
+    vi.spyOn(vocabularyLookup, 'lookupVocabularyOnline').mockImplementation(() => new Promise((resolve) => { resolveLookup = resolve; }));
+    render(
+      <MemoryRouter initialEntries={['/vocabulary/custom']}>
+        <Routes><Route path="/vocabulary/custom" element={<AddCustomVocabularyPage />} /></Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.change(screen.getByLabelText('Vocabulary'), { target: { value: 'latency' } });
+    const lookupButton = screen.getByRole('button', { name: /Tra cứu online/ });
+    fireEvent.click(lookupButton);
+    expect(await screen.findByText(/Đang tìm định nghĩa tiếng Anh/)).toBeInTheDocument();
+    expect(lookupButton).toBeDisabled();
+    resolveLookup?.({
+      entry: {
+        id: 'custom:latency', term: 'latency', normalizedTerm: 'latency', type: 'noun', meanings: [], collocations: [], phrases: [], wordFamily: [], synonyms: [], antonyms: [], examples: [], tags: ['Custom'], sourceTopicIds: [], custom: true,
+      },
+      practice: [], providersTried: ['Dictionary'], providerUsed: 'Dictionary', examplesRetrieved: 0,
+    });
+    await screen.findByText(/Đã tìm thấy định nghĩa từ Dictionary/);
+    expect(vocabularyLookup.lookupVocabularyOnline).toHaveBeenCalledTimes(1);
+    vi.restoreAllMocks();
   });
 
   it('renders multiple senses and sourced usage on the detail page', async () => {
@@ -119,7 +369,7 @@ describe('vocabulary pages', () => {
       </MemoryRouter>,
     );
     expect(
-      screen.getByText(/Bạn đang offline\. Có thể thêm nghĩa và câu luyện thủ công/),
+      screen.getByText(/Bạn đang offline\. Thông tin đã nhập vẫn được giữ để thêm từ thủ công/),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Tra cứu online/ })).toBeDisabled();
     expect(screen.getByLabelText('Vietnamese meaning')).toBeEnabled();

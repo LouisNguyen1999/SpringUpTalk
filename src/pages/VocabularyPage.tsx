@@ -144,15 +144,20 @@ export default function VocabularyPage() {
       </p>
       <section className="vocabulary-search-card card">
         <label htmlFor="vocabulary-search">Tìm một từ hoặc cụm từ</label>
-        <div className="search-box">
-          <Search size={19} />
-          <input
-            id="vocabulary-search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search a word or phrase…"
-            autoComplete="off"
-          />
+        <div className="vocabulary-search-controls">
+          <div className="search-box">
+            <Search size={19} />
+            <input
+              id="vocabulary-search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search a word or phrase…"
+              autoComplete="off"
+            />
+          </div>
+          <Link className="btn btn-primary vocabulary-quick-add" to="/vocabulary/custom">
+            <Plus size={17} /> Thêm từ mới
+          </Link>
         </div>
         {query.trim() && (
           <div className="vocabulary-search-results" aria-live="polite">

@@ -305,6 +305,15 @@ interface ProgressActions {
   markVocabularySeen: (items: VocabularyItem[], topicId: string, correct: boolean) => void;
   addVocabulary: (id: string, sourceTopic?: string) => void;
   addCustomVocabulary: (entry: VocabularyEntry) => void;
+  updateCustomVocabulary: (
+    id: string,
+    updates: Partial<Pick<VocabularyEntry,
+      'term' | 'normalizedTerm' | 'type' | 'partOfSpeech' | 'ipa' | 'pronunciationAudioUrl' |
+      'meanings' | 'definitionEnglish' | 'explanationVietnamese' | 'collocations' | 'phrases' |
+      'wordFamily' | 'synonyms' | 'antonyms' | 'examples' | 'cefr' | 'tags' |
+      'sourceReferences' | 'lookupUpdatedAt'>>,
+    baseEntry?: VocabularyEntry,
+  ) => void;
   addCustomVocabularyPractice: (item: VocabularyPracticeItem) => void;
   deleteCustomVocabulary: (id: string) => void;
   removeVocabulary: (id: string) => void;
@@ -606,6 +615,38 @@ export const useProgressStore = create<ProgressStore>()(
             entry,
           ],
         })),
+      updateCustomVocabulary: (id, updates, baseEntry) =>
+        set((state) => {
+          const current = state.customVocabulary.find((item) => item.id === id) ?? baseEntry;
+          if (!current || current.id !== id) return state;
+          const editable: Partial<VocabularyEntry> = {
+            term: updates.term,
+            normalizedTerm: updates.normalizedTerm,
+            type: updates.type,
+            partOfSpeech: updates.partOfSpeech,
+            ipa: updates.ipa,
+            pronunciationAudioUrl: updates.pronunciationAudioUrl,
+            meanings: updates.meanings,
+            definitionEnglish: updates.definitionEnglish,
+            explanationVietnamese: updates.explanationVietnamese,
+            collocations: updates.collocations,
+            phrases: updates.phrases,
+            wordFamily: updates.wordFamily,
+            synonyms: updates.synonyms,
+            antonyms: updates.antonyms,
+            examples: updates.examples,
+            cefr: updates.cefr,
+            tags: updates.tags,
+            sourceReferences: updates.sourceReferences,
+            lookupUpdatedAt: updates.lookupUpdatedAt,
+          };
+          return {
+            customVocabulary: [
+              ...state.customVocabulary.filter((item) => item.id !== id),
+              { ...current, ...editable, id, custom: true, updatedAt: new Date().toISOString() },
+            ],
+          };
+        }),
       addCustomVocabularyPractice: (item) =>
         set((state) => ({
           customVocabularyPractice: [

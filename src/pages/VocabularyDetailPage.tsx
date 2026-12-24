@@ -18,15 +18,14 @@ import {
   mergeVocabularyPracticeBank,
   type PracticeBankRow,
 } from '../data/vocabulary/vocabulary-practice-bank';
-import { vocabularyIndex, vocabularyRepository } from '../data/vocabulary/vocabulary-repository';
+import { vocabularyRepository } from '../data/vocabulary/vocabulary-repository';
 import {
   lookupVocabularyOnline,
   VocabularyLookupError,
   type VocabularyLevelChoice,
 } from '../services/vocabulary-lookup';
 import { useProgressStore } from '../store/progress-store';
-import type { VocabularyEntry, VocabularyPracticeItem, VocabularyType } from '../types/domain';
-import { normalizeSearchText, normalizeVocabularyIdentityKey } from '../utils/search';
+import type { VocabularyEntry, VocabularyPracticeItem } from '../types/domain';
 
 function Highlight({ text, terms }: { text: string; terms: string[] }) {
   const term = [...terms]
@@ -64,17 +63,7 @@ export default function VocabularyDetailPage() {
     message?: string;
     error?: string;
   }>({ loading: false });
-  const [editingEntry, setEditingEntry] = useState(false);
   const [deleteDialog, setDeleteDialog] = useState(false);
-  const [editDraft, setEditDraft] = useState({
-    term: '',
-    meaning: '',
-    ipa: '',
-    partOfSpeech: '',
-    type: 'word' as VocabularyType,
-    collocations: '',
-  });
-  const [editError, setEditError] = useState('');
 
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
@@ -100,7 +89,7 @@ export default function VocabularyDetailPage() {
   const loading = loaded.id !== id;
   const entry = loading ? undefined : loaded.entry;
   useEffect(() => {
-    if (!entry || entry.custom) return;
+    if (!entry || !entry.id.startsWith('vocab:')) return;
     let active = true;
     vocabularyRepository.getRelatedTerms(entry.id).then((items) => {
       if (active) setRelatedData({ id: entry.id, items });
@@ -109,11 +98,11 @@ export default function VocabularyDetailPage() {
       active = false;
     };
   }, [entry]);
-  const related = entry && !entry.custom && relatedData.id === entry.id ? relatedData.items : [];
+  const related = entry && entry.id.startsWith('vocab:') && relatedData.id === entry.id ? relatedData.items : [];
   useEffect(() => {
     if (!entry) return;
     let active = true;
-    const request = entry.custom ? Promise.resolve([]) : vocabularyRepository.getPracticeItems(id);
+    const request = entry.id.startsWith('vocab:') ? vocabularyRepository.getPracticeItems(id) : Promise.resolve([]);
     request.then((staticItems) => {
       if (!active) return;
       setBank({
@@ -150,62 +139,6 @@ export default function VocabularyDetailPage() {
         <p>Từ này chưa có trong từ điển offline.</p>
       </div>
     );
-
-  const openEntryEditor = () => {
-    setEditDraft({
-      term: entry.term,
-      meaning: sense?.meaning ?? '',
-      ipa: entry.ipa ?? '',
-      partOfSpeech: entry.partOfSpeech ?? '',
-      type: entry.type,
-      collocations: entry.collocations.join('\n'),
-    });
-    setEditError('');
-    setEditingEntry(true);
-  };
-  const saveEntryEdit = () => {
-    if (!editDraft.term.trim() || !editDraft.meaning.trim()) {
-      setEditError('Vocabulary và meaning là bắt buộc.');
-      return;
-    }
-    const identity = normalizeVocabularyIdentityKey(editDraft.term);
-    const duplicateStatic = vocabularyIndex.find(
-      (item) => item.id !== id && normalizeVocabularyIdentityKey(item.term) === identity,
-    );
-    const duplicateCustom = store.customVocabulary.find(
-      (item) => item.id !== id && normalizeVocabularyIdentityKey(item.term) === identity,
-    );
-    if (duplicateStatic || duplicateCustom) {
-      setEditError(`“${duplicateStatic?.term ?? duplicateCustom?.term}” đã tồn tại.`);
-      return;
-    }
-    store.addCustomVocabulary({
-      ...entry,
-      term: editDraft.term.trim(),
-      normalizedTerm: normalizeSearchText(editDraft.term),
-      type: editDraft.type,
-      ipa: editDraft.ipa.trim() || undefined,
-      partOfSpeech: editDraft.partOfSpeech.trim() || undefined,
-      meanings: entry.meanings.map((item, index) =>
-        index === 0
-          ? {
-              ...item,
-              meaning: editDraft.meaning.trim(),
-              partOfSpeech: editDraft.partOfSpeech.trim() || item.partOfSpeech,
-            }
-          : item,
-      ),
-      collocations: Array.from(
-        new Set(
-          editDraft.collocations
-            .split('\n')
-            .map((item) => item.trim())
-            .filter(Boolean),
-        ),
-      ),
-    });
-    setEditingEntry(false);
-  };
 
   const runLookup = async (refreshDefinition: boolean) => {
     if (!online) {
@@ -277,13 +210,14 @@ export default function VocabularyDetailPage() {
               </p>
               <h1>{entry.term}</h1>
               <p className="ipa">{entry.ipa ?? 'IPA chưa có trong dữ liệu hiện tại.'}</p>
+              {entry.pronunciationAudioUrl && (
+                <audio controls preload="none" aria-label={`Phát âm ${entry.term}`} src={entry.pronunciationAudioUrl} />
+              )}
             </div>
             <div className="vocabulary-header-actions">
-              {entry.custom && (
-                <button className="icon-btn" aria-label="Sửa vocabulary" onClick={openEntryEditor}>
-                  <Pencil />
-                </button>
-              )}
+              <Link className="btn btn-secondary" to={`/vocabulary/custom?edit=${encodeURIComponent(entry.id)}`}>
+                <Pencil size={16} /> Chỉnh sửa
+              </Link>
               <button
                 className={`icon-btn ${progress?.favorite ? 'active' : ''}`}
                 aria-label={progress?.favorite ? 'Bỏ yêu thích' : 'Đánh dấu yêu thích'}
@@ -293,86 +227,6 @@ export default function VocabularyDetailPage() {
               </button>
             </div>
           </header>
-
-          {editingEntry && (
-            <section className="card vocabulary-entry-editor form-stack">
-              <h2>Sửa vocabulary</h2>
-              <label>
-                Vocabulary
-                <input
-                  value={editDraft.term}
-                  onChange={(event) => setEditDraft({ ...editDraft, term: event.target.value })}
-                />
-              </label>
-              <label>
-                Meaning
-                <input
-                  value={editDraft.meaning}
-                  onChange={(event) => setEditDraft({ ...editDraft, meaning: event.target.value })}
-                />
-              </label>
-              <div className="practice-editor-row">
-                <label>
-                  IPA
-                  <input
-                    value={editDraft.ipa}
-                    onChange={(event) => setEditDraft({ ...editDraft, ipa: event.target.value })}
-                  />
-                </label>
-                <label>
-                  Part of speech
-                  <input
-                    value={editDraft.partOfSpeech}
-                    onChange={(event) =>
-                      setEditDraft({ ...editDraft, partOfSpeech: event.target.value })
-                    }
-                  />
-                </label>
-              </div>
-              <label>
-                Type
-                <select
-                  value={editDraft.type}
-                  onChange={(event) =>
-                    setEditDraft({ ...editDraft, type: event.target.value as VocabularyType })
-                  }
-                >
-                  {[
-                    'word',
-                    'noun',
-                    'verb',
-                    'adjective',
-                    'adverb',
-                    'phrasal-verb',
-                    'idiom',
-                    'phrase',
-                    'expression',
-                    'collocation',
-                  ].map((item) => (
-                    <option key={item}>{item}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Collocations · mỗi cụm một dòng
-                <textarea
-                  value={editDraft.collocations}
-                  onChange={(event) =>
-                    setEditDraft({ ...editDraft, collocations: event.target.value })
-                  }
-                />
-              </label>
-              {editError && <p className="form-error">{editError}</p>}
-              <div className="inline-actions">
-                <button className="btn btn-secondary" onClick={() => setEditingEntry(false)}>
-                  Hủy
-                </button>
-                <button className="btn btn-primary" onClick={saveEntryEdit}>
-                  Lưu thay đổi
-                </button>
-              </div>
-            </section>
-          )}
 
           {entry.meanings.length > 1 && (
             <div className="sense-picker" role="tablist" aria-label="Chọn nghĩa">
@@ -393,6 +247,8 @@ export default function VocabularyDetailPage() {
             <small>MEANING</small>
             <h2>{sense?.meaning}</h2>
             {entry.definitionEnglish && <p>{entry.definitionEnglish}</p>}
+            {sense?.explanationVietnamese && <p className="vocabulary-meaning-note"><b>Giải thích ngữ pháp:</b> {sense.explanationVietnamese}</p>}
+            {entry.explanationVietnamese && <p className="vocabulary-meaning-note"><b>Ghi chú cách dùng:</b> {entry.explanationVietnamese}</p>}
             <span className="tag">{sense?.partOfSpeech ?? entry.partOfSpeech ?? entry.type}</span>
           </section>
 
@@ -567,11 +423,11 @@ export default function VocabularyDetailPage() {
             <button
               className="btn btn-secondary"
               onClick={() =>
-                entry.custom ? setDeleteDialog(true) : store.removeVocabulary(entry.id)
+                entry.id.startsWith('custom:') ? setDeleteDialog(true) : store.removeVocabulary(entry.id)
               }
             >
-              {entry.custom ? <Trash2 size={17} /> : <BookMinus size={17} />}
-              {entry.custom ? 'Xóa từ' : 'Remove from My Vocabulary'}
+              {entry.id.startsWith('custom:') ? <Trash2 size={17} /> : <BookMinus size={17} />}
+              {entry.id.startsWith('custom:') ? 'Xóa từ' : 'Remove from My Vocabulary'}
             </button>
           )}
           <Link

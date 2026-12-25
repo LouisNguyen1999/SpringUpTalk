@@ -14,6 +14,7 @@ import { vocabularyRepository } from '../data/vocabulary/vocabulary-repository';
 import {
   activeVocabularyPracticeItems,
   mergeVocabularyPracticeBank,
+  vocabularyExamplesAsPractice,
 } from '../data/vocabulary/vocabulary-practice-bank';
 import {
   evaluateVocabularyAnswer,
@@ -180,7 +181,11 @@ export default function VocabularyPracticePage() {
             (requestedSense ? !item.senseId || item.senseId === requestedSense : true),
         );
         const practice = activeVocabularyPracticeItems(
-          mergeVocabularyPracticeBank(staticPractice, localPractice, disabledVocabularyPracticeIds),
+          mergeVocabularyPracticeBank(
+            [...staticPractice, ...(word ? vocabularyExamplesAsPractice(word) : [])],
+            localPractice,
+            disabledVocabularyPracticeIds,
+          ),
         );
         setLoaded({ id, entry: word, items: practice });
       }

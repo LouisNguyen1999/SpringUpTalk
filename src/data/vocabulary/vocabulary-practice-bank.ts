@@ -1,10 +1,33 @@
-import type { VocabularyPracticeItem } from '../../types/domain';
+import type { VocabularyEntry, VocabularyPracticeItem } from '../../types/domain';
 import { normalizeSearchText } from '../../utils/search';
 
 export interface PracticeBankRow {
   item: VocabularyPracticeItem;
   disabled: boolean;
   local: boolean;
+}
+
+export function vocabularyExamplesAsPractice(entry: VocabularyEntry): VocabularyPracticeItem[] {
+  if (!entry.custom) return [];
+  return entry.examples
+    .filter((example) => example.english.trim() && example.vietnamese.trim())
+    .map((example) => ({
+      id: `example-practice:${entry.id}:${example.id}`,
+      vocabularyId: entry.id,
+      senseId: entry.meanings[0]?.id,
+      vietnamese: example.vietnamese.trim(),
+      canonicalAnswer: example.english.trim(),
+      acceptedAnswers: [example.english.trim()],
+      naturalAlternatives: [],
+      targetExpressions: [entry.term, ...entry.collocations],
+      grammarFocus: [],
+      context: example.context,
+      level: entry.cefr ?? 'B1',
+      custom: true,
+      generated: false,
+      sourceReferences: example.sourceReferences,
+      explanation: 'Practice prompt derived from a saved vocabulary example.',
+    }));
 }
 
 export function mergeVocabularyPracticeBank(

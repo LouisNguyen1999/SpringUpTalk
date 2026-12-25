@@ -111,6 +111,10 @@ describe('vocabulary pages', () => {
       </MemoryRouter>,
     );
 
+<<<<<<< HEAD
+=======
+    expect(await screen.findByText('5 active · 5 total')).toBeInTheDocument();
+>>>>>>> e0174cd (create add new and update vocabulary)
     fireEvent.click(await screen.findByRole('link', { name: /Chỉnh sửa/ }));
     expect(await screen.findByRole('heading', { name: 'Chỉnh sửa vocabulary' })).toBeInTheDocument();
     expect(screen.getByLabelText('Vocabulary')).toHaveValue('phrase stable');

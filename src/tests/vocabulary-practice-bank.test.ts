@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   activeVocabularyPracticeItems,
   mergeVocabularyPracticeBank,
+  vocabularyExamplesAsPractice,
 } from '../data/vocabulary/vocabulary-practice-bank';
 import type { VocabularyPracticeItem } from '../types/domain';
 
@@ -35,5 +36,30 @@ describe('editable vocabulary practice bank', () => {
     const rows = mergeVocabularyPracticeBank([first], [duplicate, second], ['generated-3']);
     expect(rows).toHaveLength(2);
     expect(activeVocabularyPracticeItems(rows)).toEqual([first]);
+  });
+
+  it('turns complete saved custom examples into playable practice items', () => {
+    const entry = {
+      id: 'custom:secretly-have-feelings-for-someone',
+      term: 'secretly have feelings for someone',
+      normalizedTerm: 'secretly have feelings for someone',
+      type: 'expression' as const,
+      meanings: [{ id: 'sense-1', meaning: 'thầm yêu một người nào đó' }],
+      collocations: [], phrases: [], wordFamily: [], synonyms: [], antonyms: [],
+      examples: [
+        { id: 'example-1', english: 'I secretly have feelings for her.', vietnamese: 'Tôi thầm yêu cô ấy.' },
+        { id: 'example-2', english: 'This sentence is incomplete.', vietnamese: '' },
+      ],
+      tags: ['Custom'], sourceTopicIds: [], custom: true,
+    };
+    const practice = vocabularyExamplesAsPractice(entry);
+    expect(practice).toHaveLength(1);
+    expect(practice[0]).toMatchObject({
+      vocabularyId: entry.id,
+      canonicalAnswer: entry.examples[0]?.english,
+      vietnamese: entry.examples[0]?.vietnamese,
+      targetExpressions: [entry.term],
+    });
+    expect(activeVocabularyPracticeItems(mergeVocabularyPracticeBank([], practice, []))).toHaveLength(1);
   });
 });

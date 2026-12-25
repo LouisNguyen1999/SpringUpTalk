@@ -17,6 +17,7 @@ import { PracticeBankEditor } from '../components/vocabulary/PracticeBankEditor'
 import {
   mergeVocabularyPracticeBank,
   type PracticeBankRow,
+  vocabularyExamplesAsPractice,
 } from '../data/vocabulary/vocabulary-practice-bank';
 import { vocabularyRepository } from '../data/vocabulary/vocabulary-repository';
 import {
@@ -108,7 +109,7 @@ export default function VocabularyDetailPage() {
       setBank({
         id,
         rows: mergeVocabularyPracticeBank(
-          staticItems,
+          [...staticItems, ...vocabularyExamplesAsPractice(entry)],
           store.customVocabularyPractice.filter((item) => item.vocabularyId === id),
           store.disabledVocabularyPracticeIds,
         ),

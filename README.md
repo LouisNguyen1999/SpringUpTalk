@@ -2,7 +2,7 @@
 
 Home hiện dẫn vào **Luyện tập hôm nay**: một Daily Learning session bền vững kết hợp due review, Conversation, Vocabulary và Writing dựa trên mastery/lỗi thật. Quick, Standard, Focus cùng bốn preference thay đổi kế hoạch mà không thay evaluator của module gốc.
 
-SpringUpTalk là ứng dụng frontend giúp người Việt luyện viết tiếng Anh qua hội thoại hai vai. Ứng dụng không có backend, không gọi AI/API và không giả vờ hiểu mọi câu tự do: câu trả lời được đánh giá cục bộ dựa trên đáp án được biên soạn, chuẩn hoá, độ tương đồng token, từ khoá bắt buộc và rule lỗi phổ biến.
+SpringUpTalk là ứng dụng frontend giúp người Việt luyện viết tiếng Anh qua hội thoại hai vai. Câu trả lời được đánh giá cục bộ dựa trên đáp án được biên soạn, chuẩn hoá, độ tương đồng token, từ khoá bắt buộc và rule lỗi phổ biến. Phân tích từ vựng bằng Gemini là tuỳ chọn và dành cho môi trường localhost cá nhân.
 
 ## Chạy dự án
 
@@ -70,3 +70,16 @@ Dùng `npm run content:new-topic -- --help` để tạo khung có TODO bắt bu�
 Quy trình chấm được mô tả trong [ANSWER_EVALUATION.md](ANSWER_EVALUATION.md). Một conversation chỉ hoàn thành khi cả Person A và Person B đã hoàn thành; role progress được lưu độc lập và replay không nhận lại completion bonus. Review dài hạn dùng các mốc ngay lập tức/1/3/7/14 ngày theo mastery. Progress dùng Zustand persist vào legacy key `lingotalk-progress` trong localStorage để người dùng hiện tại không mất dữ liệu; schema đang ở V15 và lượt luyện luôn vô hạn. Static vocabulary definitions không được sao chép vào progress; chỉ custom definition, generated/edited practice và disabled IDs được lưu cục bộ. Writing chỉ lưu draft/attempt/mastery/idea weakness, feedback category, skill mastery và Path preference/current unit theo topic ID; Daily, IT English và long-form chỉ lưu tham chiếu nội dung cùng progress gọn. Tra cứu online chỉ gửi term/segment ngắn tới các public providers khi người dùng chủ động bấm lookup/refresh. Xem [TWO_SIDED_PROGRESS.md](TWO_SIDED_PROGRESS.md) và [DAILY_LEARNING_ENGINE.md](DAILY_LEARNING_ENGINE.md).
 
 Kiến trúc, test và hướng mở rộng nằm trong [ARCHITECTURE.md](ARCHITECTURE.md), [TESTING.md](TESTING.md), và [ROADMAP.md](ROADMAP.md).
+# Gemini vocabulary analysis (local development only)
+
+The Add Vocabulary form can call Gemini through the official `@google/genai` SDK and the existing browser-side AI adapter. Create `.env.local` from `.env.example`, put your own AI Studio key there, and restart Vite:
+
+```env
+VITE_GEMINI_API_KEY=YOUR_NEW_GEMINI_API_KEY
+VITE_GEMINI_MODEL=gemini-3.5-flash-lite
+VITE_AI_PROVIDER=gemini
+```
+
+Get a key in [Google AI Studio](https://aistudio.google.com/apikey). `gemini-3.5-flash-lite` is the current default because Google's model page lists structured output as supported and lists free input/output pricing. Free-tier model access, quota and rate limits still depend on the Google account and project. Choose a model available to your project, and review **AI Studio → Rate limits** and **Usage** for actual availability and consumption. Quota exhaustion returns a clear message; the app does not keep retrying quota failures. Free-tier terms and limits can change, and free access is not unlimited.
+
+**Security:** Vite bundles every `VITE_*` value into browser code. This personal localhost setup is not secure against browser inspection and must not be used for public production deployment or shared hosting. Never commit `.env.local`; it is gitignored. Do not paste a real API key into source files, issue reports, or logs. Google may use free-tier submitted content to improve its products; review current [Gemini API terms](https://ai.google.dev/gemini-api/docs/terms) before sending sensitive content.

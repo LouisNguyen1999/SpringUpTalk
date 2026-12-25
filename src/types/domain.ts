@@ -147,6 +147,7 @@ export interface VocabularyEntry {
   type: VocabularyType;
   partOfSpeech?: string;
   ipa?: string;
+  pronunciationDialect?: 'american' | 'british';
   pronunciationAudioUrl?: string;
   meanings: VocabularyMeaning[];
   definitionEnglish?: string;
@@ -164,6 +165,8 @@ export interface VocabularyEntry {
   sourceReferences?: VocabularySourceReference[];
   lookupUpdatedAt?: string;
   updatedAt?: string;
+  /** Names of fields populated by AI, kept separate from public-source references. */
+  aiGeneratedFields?: string[];
 }
 
 export interface VocabularySummary {

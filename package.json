@@ -43,6 +43,7 @@
     "daily:stress": "node --import tsx scripts/daily-learning-stress.ts"
   },
   "dependencies": {
+    "@google/genai": "^3.12.0",
     "@vitejs/plugin-react": "latest",
     "clsx": "latest",
     "framer-motion": "latest",

@@ -6,6 +6,7 @@ import VocabularyDetailPage from '../pages/VocabularyDetailPage';
 import VocabularyPage from '../pages/VocabularyPage';
 import VocabularyPracticePage from '../pages/VocabularyPracticePage';
 import * as vocabularyLookup from '../services/vocabulary-lookup';
+import * as aiVocabulary from '../services/ai-vocabulary-analysis';
 import { defaultProgress, useProgressStore } from '../store/progress-store';
 import type { VocabularyEntry } from '../types/domain';
 
@@ -111,10 +112,7 @@ describe('vocabulary pages', () => {
       </MemoryRouter>,
     );
 
-<<<<<<< HEAD
-=======
     expect(await screen.findByText('5 active · 5 total')).toBeInTheDocument();
->>>>>>> e0174cd (create add new and update vocabulary)
     fireEvent.click(await screen.findByRole('link', { name: /Chỉnh sửa/ }));
     expect(await screen.findByRole('heading', { name: 'Chỉnh sửa vocabulary' })).toBeInTheDocument();
     expect(screen.getByLabelText('Vocabulary')).toHaveValue('phrase stable');
@@ -448,5 +446,43 @@ describe('vocabulary pages', () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Bắt đầu luyện/ }));
     expect(screen.getByText('Practice 1 / 1')).toBeInTheDocument();
+  });
+
+  it('shows AI analysis and fills the existing editable draft without saving automatically', async () => {
+    const generated = {
+      vietnameseMeaning: 'quá thân thiết với ai đó', type: 'phrase' as const,
+      partOfSpeech: 'verb phrase', definition: 'To become closer than appropriate.',
+      ipa: { american: '/ɡɛt tuː kloʊs/' }, grammaticalExplanation: 'get + too + adjective + to + someone',
+      usageNote: 'Dùng trong giao tiếp.', examples: Array.from({ length: 5 }, (_unused, index) => ({ english: `Example ${index + 1}.`, vietnamese: `Ví dụ ${index + 1}.`, context: `Ngữ cảnh ${index + 1}.` })),
+    };
+    const analyze = vi.spyOn(aiVocabulary, 'analyzeVocabularyWithAI').mockResolvedValue(generated);
+    render(<MemoryRouter initialEntries={['/vocabulary/custom']}><Routes><Route path="/vocabulary/custom" element={<AddCustomVocabularyPage />} /></Routes></MemoryRouter>);
+    fireEvent.change(screen.getByLabelText('Vocabulary'), { target: { value: 'Get too close to someone' } });
+    fireEvent.change(screen.getByLabelText('Mức từ vựng'), { target: { value: 'B2' } });
+    fireEvent.change(screen.getByLabelText('Giọng phát âm'), { target: { value: 'british' } });
+    fireEvent.click(screen.getByRole('button', { name: /Phân tích bằng AI/ }));
+    expect(analyze).toHaveBeenCalledWith({ term: 'Get too close to someone', level: 'B2', dialect: 'british' });
+    expect(await screen.findByText(/Đã phân tích bằng AI/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Vietnamese meaning')).toHaveValue(generated.vietnameseMeaning);
+    expect(screen.getByLabelText('Definition in English')).toHaveValue(generated.definition);
+    expect(screen.getByLabelText('Grammatical explanation')).toHaveValue(generated.grammaticalExplanation);
+    expect(screen.getByLabelText('Note / usage note (Vietnamese)')).toHaveValue(generated.usageNote);
+    expect(screen.getByLabelText('English sentence 5')).toHaveValue('Example 5.');
+    expect(useProgressStore.getState().customVocabulary).toHaveLength(0);
+    fireEvent.change(screen.getByLabelText('Vietnamese meaning'), { target: { value: 'đã chỉnh sửa' } });
+    expect(screen.getByLabelText('Vietnamese meaning')).toHaveValue('đã chỉnh sửa');
+  });
+
+  it('asks before replacing an existing editable draft during AI re-analysis', async () => {
+    const generated = { vietnameseMeaning: 'mới', type: 'phrase' as const, partOfSpeech: 'phrase', definition: 'New.', ipa: { american: '/nuː/' }, grammaticalExplanation: 'New grammar.', usageNote: 'New usage.', examples: Array.from({ length: 5 }, (_unused, index) => ({ english: `New ${index}.`, vietnamese: `Mới ${index}.`, context: 'Mới.' })) };
+    vi.spyOn(aiVocabulary, 'analyzeVocabularyWithAI').mockResolvedValue(generated);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    render(<MemoryRouter initialEntries={['/vocabulary/custom']}><Routes><Route path="/vocabulary/custom" element={<AddCustomVocabularyPage />} /></Routes></MemoryRouter>);
+    fireEvent.change(screen.getByLabelText('Vocabulary'), { target: { value: 'close' } });
+    fireEvent.change(screen.getByLabelText('Vietnamese meaning'), { target: { value: 'my own draft' } });
+    fireEvent.click(screen.getByRole('button', { name: /Phân tích bằng AI/ }));
+    expect(confirm).toHaveBeenCalled();
+    expect(aiVocabulary.analyzeVocabularyWithAI).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Vietnamese meaning')).toHaveValue('my own draft');
   });
 });

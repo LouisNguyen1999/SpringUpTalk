@@ -1,4 +1,4 @@
-import { ArrowLeft, CloudDownload, LoaderCircle, Save, Trash2, WifiOff } from 'lucide-react';
+import { ArrowLeft, CloudDownload, LoaderCircle, Save, Sparkles, Trash2, WifiOff } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { vocabularyIndex, vocabularyRepository } from '../data/vocabulary/vocabulary-repository';
@@ -9,6 +9,7 @@ import {
   type VocabularyLookupBundle,
 } from '../services/vocabulary-lookup';
 import { useProgressStore } from '../store/progress-store';
+import { analyzeVocabularyWithAI, mapAIType, type PronunciationDialect } from '../services/ai-vocabulary-analysis';
 import type { Difficulty, VocabularyEntry, VocabularyExample, VocabularyType } from '../types/domain';
 import { normalizeSearchText, normalizeVocabularyIdentityKey } from '../utils/search';
 
@@ -74,11 +75,16 @@ export default function AddCustomVocabularyPage() {
   const [audioUrl, setAudioUrl] = useState('');
   const [examples, setExamples] = useState<VocabularyExample[]>(() => emptyExamples(params.get('term') ?? ''));
   const [level, setLevel] = useState<VocabularyLevelChoice>('mixed');
+  const [dialect, setDialect] = useState<PronunciationDialect>('american');
   const [loading, setLoading] = useState(false);
   const [stage, setStage] = useState('');
   const [error, setError] = useState('');
   const [lookupMessage, setLookupMessage] = useState('');
   const [lookupBundle, setLookupBundle] = useState<VocabularyLookupBundle>();
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiMessage, setAiMessage] = useState('');
+  const [aiError, setAiError] = useState('');
+  const [aiGeneratedFields, setAiGeneratedFields] = useState<string[]>([]);
   const [saveError, setSaveError] = useState('');
   const [entryForEdit, setEntryForEdit] = useState<VocabularyEntry>();
   const [editLoading, setEditLoading] = useState(Boolean(editId));
@@ -111,6 +117,8 @@ export default function AddCustomVocabularyPage() {
       setDefinitionEnglish(entry.definitionEnglish ?? '');
       setPartOfSpeech(entry.partOfSpeech ?? '');
       setIpa(entry.ipa ?? '');
+      setDialect(entry.pronunciationDialect ?? 'american');
+      setAiGeneratedFields(entry.aiGeneratedFields ?? []);
       setAudioUrl(entry.pronunciationAudioUrl ?? '');
       setLevel(entry.cefr ?? 'mixed');
       setExamples([
@@ -214,6 +222,41 @@ export default function AddCustomVocabularyPage() {
     }
   };
 
+  const analyzeWithAI = async () => {
+    setAiError('');
+    setAiMessage('');
+    if (!term.trim()) {
+      setAiError('Hãy nhập một từ hoặc cụm từ trước khi phân tích.');
+      return;
+    }
+    const hasDraft = Boolean(meaning.trim() || definitionEnglish.trim() || grammarExplanation.trim() || note.trim() || examples.some((item) => item.english.trim() || item.vietnamese.trim()));
+    if (hasDraft && !window.confirm('Phân tích lại sẽ thay thế các trường bản nháp hiện tại. Bạn có muốn tiếp tục?')) return;
+    setAiLoading(true);
+    try {
+      const result = await analyzeVocabularyWithAI({ term: term.trim(), level, dialect });
+      setMeaning(result.vietnameseMeaning);
+      setType(mapAIType(result.type));
+      setPartOfSpeech(result.partOfSpeech);
+      setDefinitionEnglish(result.definition);
+      setIpa(result.ipa[dialect] ?? result.ipa.american ?? result.ipa.british ?? '');
+      setDialect(dialect);
+      setGrammarExplanation(result.grammaticalExplanation);
+      setNote(result.usageNote);
+      setExamples(result.examples.map((example, index) => ({
+        id: `ai-draft:${normalizeVocabularyIdentityKey(term)}:${index + 1}`,
+        english: example.english,
+        vietnamese: example.vietnamese,
+        context: example.context,
+      })));
+      setAiGeneratedFields(['vietnameseMeaning', 'type', 'partOfSpeech', 'definitionEnglish', 'ipa', 'grammaticalExplanation', 'usageNote', 'examples']);
+      setAiMessage('Đã phân tích bằng AI và điền vào bản nháp. Hãy kiểm tra, chỉnh sửa rồi tự lưu. Nội dung AI chưa được xác minh từ nguồn công khai.');
+    } catch (analysisError) {
+      setAiError(analysisError instanceof Error ? analysisError.message : 'Không thể phân tích bằng AI.');
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
   const save = () => {
     setError('');
     setSaveError('');
@@ -265,6 +308,7 @@ export default function AddCustomVocabularyPage() {
       type,
       partOfSpeech: partOfSpeech.trim() || undefined,
       ipa: ipa.trim() || undefined,
+      pronunciationDialect: ipa.trim() ? dialect : undefined,
       pronunciationAudioUrl: audioUrl.trim() || undefined,
       meanings: savedMeanings,
       definitionEnglish: definitionEnglish.trim() || undefined,
@@ -279,6 +323,7 @@ export default function AddCustomVocabularyPage() {
       tags: Array.from(new Set([...(entryForEdit?.tags ?? []), ...(lookupBundle?.entry.tags ?? []), 'Custom'])),
       sourceReferences: Array.from(new Map([...(entryForEdit?.sourceReferences ?? []), ...(lookupBundle?.entry.sourceReferences ?? [])].map((source) => [source.url, source])).values()),
       lookupUpdatedAt: lookupBundle?.entry.lookupUpdatedAt ?? entryForEdit?.lookupUpdatedAt,
+      aiGeneratedFields: aiGeneratedFields.length ? aiGeneratedFields : entryForEdit?.aiGeneratedFields,
     };
     if (editId && entryForEdit) {
       updateCustomVocabulary(id, updates, entryForEdit);
@@ -355,17 +400,32 @@ export default function AddCustomVocabularyPage() {
             <option value="mixed">Mixed</option>
           </select>
         </label>
+        <label>
+          Giọng phát âm
+          <select aria-label="Giọng phát âm" value={dialect} onChange={(event) => setDialect(event.target.value as PronunciationDialect)}>
+            <option value="american">American English</option>
+            <option value="british">British English</option>
+          </select>
+        </label>
         <small>Mức này được lưu cùng từ vựng. Ví dụ lấy từ nguồn công khai được giữ nguyên, không viết lại để khớp cấp độ.</small>
-        <button className="btn btn-primary" onClick={lookup} disabled={loading || Boolean(existing) || !term.trim()}>
+        <div className="inline-actions">
+        <button className="btn btn-primary" onClick={lookup} disabled={loading || aiLoading || Boolean(existing) || !term.trim()}>
           {loading ? <><LoaderCircle className="spin" size={17} /> Đang tra cứu…</> : <><CloudDownload size={17} /> Tra cứu online và tạo 5 câu</>}
         </button>
+        <button className="btn btn-secondary" onClick={analyzeWithAI} disabled={loading || aiLoading || Boolean(existing) || !term.trim()}>
+          {aiLoading ? <><LoaderCircle className="spin" size={17} /> Đang phân tích…</> : <><Sparkles size={17} /> {aiGeneratedFields.length ? 'Phân tích lại bằng AI' : '✨ Phân tích bằng AI'}</>}
+        </button>
+        </div>
         {loading && <p className="lookup-progress" role="status" aria-live="polite">{stage}</p>}
+        {aiLoading && <p className="lookup-progress" role="status" aria-live="polite">AI đang phân tích từ/cụm từ và tạo năm ví dụ phù hợp trình độ {level}…</p>}
         <small>
           Nguồn dùng: Free Dictionary API và Wiktionary cho định nghĩa; Tatoeba cho ví dụ; MyMemory cho bản dịch tiếng Việt. Ví dụ chỉ được đưa vào nếu có trong nguồn công khai.
         </small>
       </section>
 
       {lookupMessage && <p className="lookup-success" role="status">{lookupMessage}</p>}
+      {aiMessage && <p className="lookup-success" role="status">✨ {aiMessage}</p>}
+      {aiError && <p className="form-error" role="alert">{aiError}</p>}
       {lookupBundle && (
         <section className="card lookup-result-review" aria-label="Kết quả tra cứu">
           <h2>Kết quả để bạn kiểm tra</h2>
@@ -392,43 +452,44 @@ export default function AddCustomVocabularyPage() {
       )}
 
       <div className="manual-divider"><span>hoặc nhập/chỉnh sửa thủ công</span></div>
+      {aiGeneratedFields.length > 0 && <p className="lookup-success" role="status">Các trường có nhãn “AI tạo” là bản nháp do AI sinh; chúng không được xem là thông tin đã xác minh từ từ điển hay ví dụ công khai.</p>}
       <section className="card form-stack">
         <label>
-          Vietnamese meaning
+          Vietnamese meaning {aiGeneratedFields.includes('vietnameseMeaning') && <small>· AI tạo</small>}
           <input aria-label="Vietnamese meaning" value={meaning} onChange={(event) => setMeaning(event.target.value)} placeholder="nghĩa do bạn xác nhận" />
         </label>
         <label>
-          Type
+          Type {aiGeneratedFields.includes('type') && <small>· AI tạo</small>}
           <select aria-label="Type" value={type} onChange={(event) => setType(event.target.value as VocabularyType)}>
             {['word', 'noun', 'verb', 'adjective', 'adverb', 'phrasal-verb', 'idiom', 'phrase', 'expression', 'collocation'].map((item) => <option key={item}>{item}</option>)}
           </select>
         </label>
         <label>
-          Part of speech
+          Part of speech {aiGeneratedFields.includes('partOfSpeech') && <small>· AI tạo</small>}
           <input aria-label="Part of speech" value={partOfSpeech} onChange={(event) => setPartOfSpeech(event.target.value)} placeholder="verb, noun, phrase…" />
         </label>
         <label>
-          Definition in English
+          Definition in English {aiGeneratedFields.includes('definitionEnglish') && <small>· AI tạo</small>}
           <textarea aria-label="Definition in English" value={definitionEnglish} onChange={(event) => setDefinitionEnglish(event.target.value)} />
         </label>
         <div className="practice-editor-row">
-          <label>IPA<input aria-label="IPA" value={ipa} onChange={(event) => setIpa(event.target.value)} /></label>
+          <label>IPA {aiGeneratedFields.includes('ipa') && <small>· AI tạo</small>}<input aria-label="IPA" value={ipa} onChange={(event) => setIpa(event.target.value)} /></label>
           <label>Pronunciation audio URL<input aria-label="Pronunciation audio URL" type="url" value={audioUrl} onChange={(event) => setAudioUrl(event.target.value)} /></label>
         </div>
         <label>
-          Grammatical explanation
+          Grammatical explanation {aiGeneratedFields.includes('grammaticalExplanation') && <small>· AI tạo</small>}
           <textarea aria-label="Grammatical explanation" value={grammarExplanation} onChange={(event) => setGrammarExplanation(event.target.value)} placeholder="Cấu trúc hoặc lưu ý ngữ pháp…" />
         </label>
         <label>
-          Note / usage note (Vietnamese)
+          Note / usage note (Vietnamese) {aiGeneratedFields.includes('usageNote') && <small>· AI tạo</small>}
           <textarea aria-label="Note / usage note (Vietnamese)" value={note} onChange={(event) => setNote(event.target.value)} placeholder="Cách dùng hoặc ghi chú…" />
         </label>
         <section className="lookup-example-editor" aria-label="Five editable example slots">
           <h2>Ví dụ câu · {examples.length} câu</h2>
-          <p>Ví dụ đã tìm thấy được dịch để bạn rà soát. Ô trống không được tự bịa; bạn có thể nhập thêm câu của mình.</p>
+          <p>{aiGeneratedFields.includes('examples') ? 'Ví dụ AI tạo · chưa được xác minh từ Tatoeba hoặc từ điển.' : 'Ví dụ lấy từ nguồn công khai được ghi nguồn; ô trống không được tự bịa.'}</p>
           {examples.map((item, index) => (
             <article className="lookup-example-row" key={item.id}>
-              <header><b>Ví dụ {index + 1}</b>{item.sourceReferences?.[0] && <a href={item.sourceReferences[0].url} target="_blank" rel="noreferrer">Nguồn: {item.sourceReferences[0].provider}</a>}</header>
+              <header><b>Ví dụ {index + 1}{aiGeneratedFields.includes('examples') ? ' · AI tạo' : ''}</b>{item.sourceReferences?.[0] && <a href={item.sourceReferences[0].url} target="_blank" rel="noreferrer">Nguồn: {item.sourceReferences[0].provider}</a>}</header>
               <label>English sentence<textarea aria-label={`English sentence ${index + 1}`} value={item.english} onChange={(event) => updateExample(item.id, 'english', event.target.value)} /></label>
               <label>Vietnamese translation<textarea aria-label={`Vietnamese translation ${index + 1}`} value={item.vietnamese} onChange={(event) => updateExample(item.id, 'vietnamese', event.target.value)} /></label>
               <label>Context / usage<textarea aria-label={`Example context ${index + 1}`} value={item.context ?? ''} onChange={(event) => updateExample(item.id, 'context', event.target.value)} /></label>
@@ -445,7 +506,6 @@ export default function AddCustomVocabularyPage() {
             </article>
           ))}
           {examples.length < 5 && <button className="btn btn-secondary" type="button" onClick={() => setExamples((current) => [...current, { id: `draft:${normalizeVocabularyIdentityKey(term)}:${Date.now()}`, english: '', vietnamese: '' }])}>+ Thêm ví dụ</button>}
-          <small>Không có AI provider được cấu hình; chức năng tạo lại bằng AI chưa khả dụng.</small>
         </section>
         {error && <p className="form-error" role="alert">{error}</p>}
         {saveError && <p className="form-error" role="alert">{saveError}</p>}

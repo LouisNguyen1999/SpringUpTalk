@@ -78,8 +78,12 @@ The Add Vocabulary form can call Gemini through the official `@google/genai` SDK
 VITE_GEMINI_API_KEY=YOUR_NEW_GEMINI_API_KEY
 VITE_GEMINI_MODEL=gemini-3.5-flash-lite
 VITE_AI_PROVIDER=gemini
+VITE_TRANSLATION_PROVIDER=google
+VITE_GOOGLE_TRANSLATE_API_KEY=YOUR_GOOGLE_TRANSLATION_API_KEY
 ```
 
 Get a key in [Google AI Studio](https://aistudio.google.com/apikey). `gemini-3.5-flash-lite` is the current default because Google's model page lists structured output as supported and lists free input/output pricing. Free-tier model access, quota and rate limits still depend on the Google account and project. Choose a model available to your project, and review **AI Studio → Rate limits** and **Usage** for actual availability and consumption. Quota exhaustion returns a clear message; the app does not keep retrying quota failures. Free-tier terms and limits can change, and free access is not unlimited.
 
 **Security:** Vite bundles every `VITE_*` value into browser code. This personal localhost setup is not secure against browser inspection and must not be used for public production deployment or shared hosting. Never commit `.env.local`; it is gitignored. Do not paste a real API key into source files, issue reports, or logs. Google may use free-tier submitted content to improve its products; review current [Gemini API terms](https://ai.google.dev/gemini-api/docs/terms) before sending sensitive content.
+
+Vocabulary examples created from Gemini analysis carry a validated list of answer alternatives, always including the reference sentence. Practice submission checks normalized reference/accepted answers, then cautiously applies the shared target-aware synonym dictionary. It never calls Gemini or another generative AI. For configured exercises, Google Translation is called only after local grading returns incorrect; a close translated match is marked “manual review” and does not earn points or progress. Translation failures fall back to the local result. `src/services/translation-service.ts` caches translations and handles timeout, quota and authentication errors. Translation keys also use `VITE_*`, so they are exposed in the browser bundle and are only suitable for personal localhost development. Existing saved practice items without new answer metadata continue to use their reference and legacy `acceptedAnswers` strings.

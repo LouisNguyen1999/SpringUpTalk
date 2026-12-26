@@ -1,7 +1,7 @@
 import { Eye, EyeOff, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { evaluateVocabularyAnswer } from '../../engine/vocabulary-evaluator';
-import type { PracticeBankRow } from '../../data/vocabulary/vocabulary-practice-bank';
+import { acceptedSentenceAlternatives, type PracticeBankRow } from '../../data/vocabulary/vocabulary-practice-bank';
 import type { Difficulty, VocabularyPracticeItem } from '../../types/domain';
 
 interface Draft {
@@ -214,11 +214,16 @@ export function PracticeBankEditor({
                 <small>TARGET</small>
                 {item.targetExpressions.join(' / ')}
               </p>
-              {item.acceptedAnswers.length > 1 && (
-                <p>
-                  <small>ACCEPTED</small>
-                  {item.acceptedAnswers.slice(1).join(' · ')}
-                </p>
+              {acceptedSentenceAlternatives(item).length > 0 && (
+                <details className="example-accepted-answers practice-accepted-sentences">
+                  <summary>Accepted sentence answers · Các câu trả lời được chấp nhận</summary>
+                  <ul>
+                    {acceptedSentenceAlternatives(item).map((alternative) => {
+                      const detail = item.acceptedAnswerDetails?.find((answer) => answer.text.trim() === alternative);
+                      return <li key={alternative}><span>{alternative}</span>{detail?.meaning && <small>{detail.meaning}</small>}</li>;
+                    })}
+                  </ul>
+                </details>
               )}
               <div className="practice-bank-actions">
                 <button className="btn btn-ghost" onClick={() => open(item)}>

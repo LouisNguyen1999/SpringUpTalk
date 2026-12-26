@@ -128,9 +128,21 @@ export interface VocabularyExample {
   english: string;
   vietnamese: string;
   context?: string;
+  /** AI-prepared alternatives retained with the example for deterministic practice grading. */
+  acceptedAnswers?: AcceptedAnswer[];
   sourceTopicId?: string;
   sourceConversationId?: string;
   sourceReferences?: VocabularySourceReference[];
+}
+
+export type AcceptedAnswerSource = 'reference' | 'ai_generated' | 'synonym_dictionary' | 'manual';
+
+export interface AcceptedAnswer {
+  text: string;
+  normalizedText?: string;
+  meaning?: string;
+  source: AcceptedAnswerSource;
+  confidence?: number;
 }
 
 export interface VocabularySourceReference {
@@ -189,6 +201,10 @@ export interface VocabularyPracticeItem {
   vietnamese: string;
   canonicalAnswer: string;
   acceptedAnswers: string[];
+  /** Optional metadata for newer generated items; legacy string arrays remain supported. */
+  acceptedAnswerDetails?: AcceptedAnswer[];
+  requiresExactTargetVocabulary?: boolean;
+  translationDirection?: 'vi-en' | 'en-vi';
   naturalAlternatives: string[];
   targetExpressions: string[];
   grammarFocus: string[];

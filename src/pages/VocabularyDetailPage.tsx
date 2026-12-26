@@ -267,6 +267,18 @@ export default function VocabularyDetailPage() {
             </section>
           )}
 
+          {entry.synonyms.length > 0 && (
+            <section className="vocabulary-synonyms" aria-label="Alternative expressions">
+              <div className="section-heading">
+                <h2>Alternative Expressions / Các cách diễn đạt tương đương</h2>
+                <span>Synonyms · Từ/cụm từ</span>
+              </div>
+              <div className="collocation-list">
+                {entry.synonyms.map((synonym) => <span key={synonym}>{synonym}</span>)}
+              </div>
+            </section>
+          )}
+
           <section>
             <div className="section-heading">
               <h2>Examples</h2>
@@ -281,6 +293,19 @@ export default function VocabularyDetailPage() {
                     </p>
                     <span>{example.vietnamese || 'Chưa có bản dịch tiếng Việt.'}</span>
                     {example.context && <small>{example.context}</small>}
+                    {example.acceptedAnswers && example.acceptedAnswers.filter((answer) => answer.text.trim() !== example.english.trim()).length > 0 && (
+                      <details className="example-accepted-answers">
+                        <summary>Các câu trả lời tương đương · Accepted sentence answers</summary>
+                        <ul>
+                          {example.acceptedAnswers.filter((answer) => answer.text.trim() !== example.english.trim()).map((answer) => (
+                            <li key={answer.normalizedText ?? answer.text}>
+                              <span>{answer.text}</span>
+                              {answer.meaning && <small>{answer.meaning}</small>}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
                     {example.sourceTopicId && (
                       <Link to={`/topics/${example.sourceTopicId}`}>Mở chủ đề nguồn</Link>
                     )}

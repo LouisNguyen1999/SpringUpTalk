@@ -10,6 +10,9 @@ import * as aiVocabulary from '../services/ai-vocabulary-analysis';
 import { defaultProgress, useProgressStore } from '../store/progress-store';
 import type { VocabularyEntry } from '../types/domain';
 
+const translationMock = vi.hoisted(() => ({ translateForEvaluation: vi.fn() }));
+vi.mock('../services/translation-service', () => translationMock);
+
 describe('vocabulary pages', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -315,6 +318,56 @@ describe('vocabulary pages', () => {
     expect(screen.getAllByRole('link', { name: 'Mở chủ đề nguồn' }).length).toBeGreaterThan(0);
   });
 
+  it('keeps vocabulary synonyms separate from sentence alternatives and reveals accepted answers only after submission', async () => {
+    const geminiSpy = vi.spyOn(aiVocabulary, 'analyzeVocabularyWithAI');
+    const entry: VocabularyEntry = {
+      id: 'custom:shy', term: 'shy', normalizedTerm: 'shy', type: 'adjective',
+      meanings: [{ id: 'shy:sense', meaning: 'Feeling uncomfortable or nervous in social situations.' }],
+      collocations: [], phrases: [], wordFamily: [], synonyms: ['self-conscious', 'bashful'], antonyms: ['confident'],
+      examples: [{
+        id: 'shy:example', english: 'I feel shy while speaking English.', vietnamese: 'Tôi thấy ngại khi nói tiếng Anh.', context: 'social',
+        acceptedAnswers: [
+          { text: 'I feel shy while speaking English.', source: 'reference', meaning: 'Reference.' },
+          { text: 'I feel self-conscious while speaking English.', source: 'ai_generated', meaning: 'A natural equivalent in this context.' },
+        ],
+      }],
+      tags: [], sourceTopicIds: [], custom: true,
+    };
+    useProgressStore.getState().addCustomVocabulary(entry);
+    render(<MemoryRouter initialEntries={['/vocabulary/custom%3Ashy']}><Routes>
+      <Route path="/vocabulary/:vocabularyId" element={<VocabularyDetailPage />} />
+      <Route path="/vocabulary/:vocabularyId/practice" element={<VocabularyPracticePage />} />
+    </Routes></MemoryRouter>);
+    expect(await screen.findByRole('heading', { name: 'shy' })).toBeInTheDocument();
+    expect(screen.getByText('self-conscious')).toBeInTheDocument();
+    expect(screen.getByText('bashful')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Các câu trả lời tương đương · Accepted sentence answers'));
+    expect(screen.getByText('I feel self-conscious while speaking English.')).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem('lingotalk-progress') ?? '{}').state.customVocabulary[0].examples[0].acceptedAnswers).toHaveLength(2);
+    expect(await screen.findByText('1 active · 1 total')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link', { name: 'Luyện từ này' }));
+    expect(await screen.findByRole('heading', { name: 'Luyện “shy”' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Bắt đầu luyện/ }));
+    expect(screen.queryByText('I feel self-conscious while speaking English.')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('YOUR ENGLISH'), { target: { value: 'I feel self-conscious while speaking English.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra' }));
+    expect(await screen.findByRole('heading', { name: 'Đúng ý, hãy dùng cụm mục tiêu' })).toBeInTheDocument();
+    expect(screen.getAllByText('I feel self-conscious while speaking English.')).toHaveLength(2);
+    expect(screen.getByText('I feel shy while speaking English.')).toBeInTheDocument();
+    expect(screen.getByText(/Matched an accepted alternative/)).toBeInTheDocument();
+    expect(useProgressStore.getState().customVocabulary[0]?.examples[0]?.acceptedAnswers).toHaveLength(2);
+    const timesSeenBeforeReview = useProgressStore.getState().vocabulary.find((item) => item.id === entry.id)?.timesSeen ?? 0;
+    translationMock.translateForEvaluation.mockResolvedValue('I feel shy while speaking English.');
+    fireEvent.click(screen.getByRole('button', { name: /Thử lại/ }));
+    fireEvent.change(screen.getByLabelText('YOUR ENGLISH'), { target: { value: 'Tôi thấy ngại khi nói tiếng Anh.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra' }));
+    expect(await screen.findByRole('heading', { name: 'Câu cần được xem lại' })).toBeInTheDocument();
+    expect(screen.getByText('Chưa cộng điểm')).toBeInTheDocument();
+    expect(screen.getByText('I feel self-conscious while speaking English.')).toBeInTheDocument();
+    expect(useProgressStore.getState().vocabulary.find((item) => item.id === entry.id)?.timesSeen ?? 0).toBe(timesSeenBeforeReview);
+    expect(geminiSpy).not.toHaveBeenCalled();
+  });
+
   it('creates a custom entry without inventing a translation', async () => {
     render(
       <MemoryRouter initialEntries={['/vocabulary/custom?term=latency']}>
@@ -391,11 +444,14 @@ describe('vocabulary pages', () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Bắt đầu luyện/ }));
     expect(screen.getByText('Practice 1 / 5')).toBeInTheDocument();
+    expect(screen.queryByText('We need to meet the deadline by Friday.')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('YOUR ENGLISH'), {
       target: { value: 'I do not know.' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra' }));
-    expect(screen.getByRole('heading', { name: 'Chưa đúng lắm' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Chưa đúng lắm' })).toBeInTheDocument();
+    expect(screen.getByText('We need to meet the deadline by Friday.')).toBeInTheDocument();
+    expect(screen.getByText('We have to meet the deadline by Friday.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Thử lại/ }));
     expect(screen.getByLabelText('YOUR ENGLISH')).toHaveValue('');
     expect(screen.getByText('Practice 1 / 5')).toBeInTheDocument();
@@ -453,10 +509,13 @@ describe('vocabulary pages', () => {
       vietnameseMeaning: 'quá thân thiết với ai đó', type: 'phrase' as const,
       partOfSpeech: 'verb phrase', definition: 'To become closer than appropriate.',
       ipa: { american: '/ɡɛt tuː kloʊs/' }, grammaticalExplanation: 'get + too + adjective + to + someone',
-      usageNote: 'Dùng trong giao tiếp.', examples: Array.from({ length: 5 }, (_unused, index) => ({ english: `Example ${index + 1}.`, vietnamese: `Ví dụ ${index + 1}.`, context: `Ngữ cảnh ${index + 1}.` })),
+      usageNote: 'Dùng trong giao tiếp.', examples: Array.from({ length: 5 }, (_unused, index) => ({ english: `Example ${index + 1}.`, vietnamese: `Ví dụ ${index + 1}.`, context: `Ngữ cảnh ${index + 1}.`, acceptedAnswers: [
+        { text: `Example ${index + 1}.`, source: 'reference' as const, meaning: 'Reference answer.' },
+        { text: `Alternative example ${index + 1}.`, source: 'ai_generated' as const, meaning: 'Equivalent expression.' },
+      ] })),
     };
     const analyze = vi.spyOn(aiVocabulary, 'analyzeVocabularyWithAI').mockResolvedValue(generated);
-    render(<MemoryRouter initialEntries={['/vocabulary/custom']}><Routes><Route path="/vocabulary/custom" element={<AddCustomVocabularyPage />} /></Routes></MemoryRouter>);
+    render(<MemoryRouter initialEntries={['/vocabulary/custom']}><Routes><Route path="/vocabulary/custom" element={<AddCustomVocabularyPage />} /><Route path="/vocabulary/:vocabularyId" element={<VocabularyDetailPage />} /></Routes></MemoryRouter>);
     fireEvent.change(screen.getByLabelText('Vocabulary'), { target: { value: 'Get too close to someone' } });
     fireEvent.change(screen.getByLabelText('Mức từ vựng'), { target: { value: 'B2' } });
     fireEvent.change(screen.getByLabelText('Giọng phát âm'), { target: { value: 'british' } });
@@ -471,6 +530,9 @@ describe('vocabulary pages', () => {
     expect(useProgressStore.getState().customVocabulary).toHaveLength(0);
     fireEvent.change(screen.getByLabelText('Vietnamese meaning'), { target: { value: 'đã chỉnh sửa' } });
     expect(screen.getByLabelText('Vietnamese meaning')).toHaveValue('đã chỉnh sửa');
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu từ' }));
+    expect(await screen.findByRole('heading', { name: 'Get too close to someone' })).toBeInTheDocument();
+    expect(useProgressStore.getState().customVocabulary[0]?.examples[0]?.acceptedAnswers).toHaveLength(2);
   });
 
   it('asks before replacing an existing editable draft during AI re-analysis', async () => {

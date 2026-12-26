@@ -96,6 +96,7 @@ function toPracticeItems(
       vietnamese: example.vietnamese,
       canonicalAnswer: example.english,
       acceptedAnswers: [example.english],
+      translationDirection: 'vi-en',
       naturalAlternatives: [],
       targetExpressions: [normalizedTerm],
       grammarFocus: [],

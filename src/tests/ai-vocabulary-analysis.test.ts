@@ -31,6 +31,11 @@ const analysis = {
     english: `Example ${index + 1} gets too close to someone.`,
     vietnamese: `Ví dụ ${index + 1}.`,
     context: `Ngữ cảnh ${index + 1}.`,
+    acceptedAnswers: [
+      { text: `Example ${index + 1} gets too close to someone.`, meaning: 'Reference sentence.', source: 'reference' },
+      { text: `Example ${index + 1} becomes overly familiar with someone.`, meaning: 'Equivalent meaning.', source: 'ai_generated' },
+      { text: `Someone gets too close to example ${index + 1}.`, meaning: 'Alternative structure.', source: 'ai_generated' },
+    ],
   })),
 };
 
@@ -43,7 +48,7 @@ describe('Gemini vocabulary analysis', () => {
       { term: 'Get too close to someone', level: 'B2', dialect: 'british' },
       { apiKey: 'test-key', model: 'gemini-test-free' },
     );
-    expect(result).toEqual(analysis);
+    expect(result).toMatchObject({ ...analysis, examples: analysis.examples.map((example) => ({ ...example, acceptedAnswers: expect.arrayContaining([expect.objectContaining({ text: example.english, source: 'reference' })]) })) });
     expect(gemini.FakeGoogleGenAI.lastOptions).toEqual({ apiKey: 'test-key' });
     expect(gemini.generateContent).toHaveBeenCalledWith(expect.objectContaining({
       model: 'gemini-test-free',
@@ -55,16 +60,31 @@ describe('Gemini vocabulary analysis', () => {
   });
 
   it('validates eight groups, exactly five bilingual examples, and rejects malformed data', () => {
-    expect(validateAIVocabularyAnalysis(analysis)).toEqual(analysis);
+    expect(validateAIVocabularyAnalysis(analysis)).toMatchObject({ ...analysis, examples: analysis.examples.map((example) => ({ ...example, acceptedAnswers: expect.arrayContaining([expect.objectContaining({ text: example.english, source: 'reference' })]) })) });
     expect(() => validateAIVocabularyAnalysis({ ...analysis, examples: analysis.examples.slice(1) })).toThrow(/đúng năm/);
     expect(() => validateAIVocabularyAnalysis({ ...analysis, type: 'unknown' })).toThrow(/loại từ/i);
     expect(() => validateAIVocabularyAnalysis({ ...analysis, examples: [{ ...analysis.examples[0], vietnamese: '' }, ...analysis.examples.slice(1)] })).toThrow(/mỗi ví dụ/i);
     expect(() => validateAIVocabularyAnalysis({ ...analysis, ipa: { american: 4 } })).toThrow(/IPA american/i);
   });
 
+  it('always retains the reference, removes duplicate alternatives, and discards malformed or too-long alternatives', () => {
+    const first = analysis.examples[0]!;
+    const validated = validateAIVocabularyAnalysis({ ...analysis, examples: [
+      { ...first, acceptedAnswers: [
+        { text: first.english, meaning: 'duplicate reference', source: 'ai_generated' },
+        { text: 'A valid alternative sentence.', meaning: 'same meaning', source: 'ai_generated' },
+        { text: 'A valid alternative sentence!', meaning: 'duplicate normalized', source: 'ai_generated' },
+        { text: 'x'.repeat(301), meaning: 'too long', source: 'ai_generated' },
+        { text: 'Bad source answer.', meaning: 'invalid source', source: 'manual' },
+      ] }, ...analysis.examples.slice(1),
+    ] });
+    expect(validated.examples[0]?.acceptedAnswers).toHaveLength(2);
+    expect(validated.examples[0]?.acceptedAnswers[0]).toMatchObject({ text: first.english, source: 'reference' });
+  });
+
   it('retries malformed JSON exactly once and then returns validated data', async () => {
     gemini.generateContent.mockResolvedValueOnce({ text: '{broken' }).mockResolvedValueOnce({ text: JSON.stringify(analysis) });
-    await expect(analyzeVocabularyWithAI({ term: 'look forward to', level: 'B1', dialect: 'american' }, { apiKey: 'test-key' })).resolves.toEqual(analysis);
+    await expect(analyzeVocabularyWithAI({ term: 'look forward to', level: 'B1', dialect: 'american' }, { apiKey: 'test-key' })).resolves.toMatchObject({ definition: analysis.definition, examples: expect.arrayContaining([expect.objectContaining({ acceptedAnswers: expect.arrayContaining([expect.objectContaining({ source: 'reference' })]) })]) });
     expect(gemini.generateContent).toHaveBeenCalledTimes(2);
   });
 

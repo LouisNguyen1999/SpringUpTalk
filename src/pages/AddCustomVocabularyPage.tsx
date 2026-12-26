@@ -247,6 +247,7 @@ export default function AddCustomVocabularyPage() {
         english: example.english,
         vietnamese: example.vietnamese,
         context: example.context,
+        acceptedAnswers: example.acceptedAnswers,
       })));
       setAiGeneratedFields(['vietnameseMeaning', 'type', 'partOfSpeech', 'definitionEnglish', 'ipa', 'grammaticalExplanation', 'usageNote', 'examples']);
       setAiMessage('Đã phân tích bằng AI và điền vào bản nháp. Hãy kiểm tra, chỉnh sửa rồi tự lưu. Nội dung AI chưa được xác minh từ nguồn công khai.');

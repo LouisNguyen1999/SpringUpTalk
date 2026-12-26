@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   activeVocabularyPracticeItems,
+  acceptedSentenceAlternatives,
   mergeVocabularyPracticeBank,
   vocabularyExamplesAsPractice,
 } from '../data/vocabulary/vocabulary-practice-bank';
@@ -47,19 +48,51 @@ describe('editable vocabulary practice bank', () => {
       meanings: [{ id: 'sense-1', meaning: 'thầm yêu một người nào đó' }],
       collocations: [], phrases: [], wordFamily: [], synonyms: [], antonyms: [],
       examples: [
-        { id: 'example-1', english: 'I secretly have feelings for her.', vietnamese: 'Tôi thầm yêu cô ấy.' },
-        { id: 'example-2', english: 'This sentence is incomplete.', vietnamese: '' },
+        {
+          id: 'example-1', english: 'I secretly have feelings for her.', vietnamese: 'Tôi thầm yêu cô ấy.',
+          acceptedAnswers: [
+            { text: 'I secretly have feelings for her.', source: 'reference' as const },
+            { text: 'I have hidden feelings for her.', source: 'ai_generated' as const, meaning: 'Equivalent sentence.' },
+          ],
+        },
+        {
+          id: 'example-2', english: 'He secretly has feelings for someone.', vietnamese: 'Anh ấy thầm yêu ai đó.',
+          acceptedAnswers: [
+            { text: 'He secretly has feelings for someone.', source: 'reference' as const },
+            { text: 'He has a secret crush on someone.', source: 'ai_generated' as const },
+          ],
+        },
+        { id: 'example-3', english: 'This sentence is incomplete.', vietnamese: '' },
       ],
       tags: ['Custom'], sourceTopicIds: [], custom: true,
     };
     const practice = vocabularyExamplesAsPractice(entry);
-    expect(practice).toHaveLength(1);
+    expect(practice).toHaveLength(2);
     expect(practice[0]).toMatchObject({
       vocabularyId: entry.id,
       canonicalAnswer: entry.examples[0]?.english,
       vietnamese: entry.examples[0]?.vietnamese,
       targetExpressions: [entry.term],
     });
-    expect(activeVocabularyPracticeItems(mergeVocabularyPracticeBank([], practice, []))).toHaveLength(1);
+    expect(activeVocabularyPracticeItems(mergeVocabularyPracticeBank([], practice, []))).toHaveLength(2);
+    expect(practice[0]?.acceptedAnswers).toEqual([
+      'I secretly have feelings for her.',
+      'I have hidden feelings for her.',
+    ]);
+    expect(practice[1]?.acceptedAnswers).toEqual([
+      'He secretly has feelings for someone.',
+      'He has a secret crush on someone.',
+    ]);
+    expect(acceptedSentenceAlternatives(practice[0]!)).toEqual(['I have hidden feelings for her.']);
+    expect(acceptedSentenceAlternatives(practice[1]!)).toEqual(['He has a secret crush on someone.']);
+  });
+
+  it('filters empty, duplicate and reference answers while keeping legacy items safe', () => {
+    const legacy = item('legacy', 'Reference sentence.');
+    expect(acceptedSentenceAlternatives(legacy)).toEqual([]);
+    expect(acceptedSentenceAlternatives({
+      ...legacy,
+      acceptedAnswers: [' ', 'Reference sentence!', 'A valid alternative.', 'A valid alternative!'],
+    })).toEqual(['A valid alternative.']);
   });
 });

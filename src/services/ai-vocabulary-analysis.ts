@@ -1,6 +1,7 @@
 import { ApiError, GoogleGenAI } from '@google/genai';
-import type { VocabularyType } from '../types/domain';
+import type { AcceptedAnswer, VocabularyType } from '../types/domain';
 import type { VocabularyLevelChoice } from './vocabulary-lookup';
+import { normalizeForEvaluation } from '../engine/sentence-normalizer';
 
 export type PronunciationDialect = 'american' | 'british';
 
@@ -12,7 +13,7 @@ export interface AIVocabularyAnalysis {
   ipa: { american?: string; british?: string };
   grammaticalExplanation: string;
   usageNote: string;
-  examples: Array<{ english: string; vietnamese: string; context: string }>;
+  examples: Array<{ english: string; vietnamese: string; context: string; acceptedAnswers: AcceptedAnswer[] }>;
 }
 
 export interface AIVocabularyAnalysisRequest {
@@ -40,7 +41,7 @@ export const AI_VOCABULARY_ANALYSIS_SCHEMA = {
     ipa: { type: 'object', additionalProperties: false, properties: { american: { type: 'string' }, british: { type: 'string' } } },
     grammaticalExplanation: { type: 'string' },
     usageNote: { type: 'string' },
-    examples: { type: 'array', minItems: 5, maxItems: 5, items: { type: 'object', additionalProperties: false, required: ['english', 'vietnamese', 'context'], properties: { english: { type: 'string' }, vietnamese: { type: 'string' }, context: { type: 'string' } } } },
+    examples: { type: 'array', minItems: 5, maxItems: 5, items: { type: 'object', additionalProperties: false, required: ['english', 'vietnamese', 'context', 'acceptedAnswers'], properties: { english: { type: 'string' }, vietnamese: { type: 'string' }, context: { type: 'string' }, acceptedAnswers: { type: 'array', minItems: 3, maxItems: 8, items: { type: 'object', additionalProperties: false, required: ['text', 'meaning', 'source'], properties: { text: { type: 'string' }, meaning: { type: 'string' }, source: { enum: ['reference', 'ai_generated'] } } } } } } },
   },
 } as const;
 
@@ -70,7 +71,18 @@ export function validateAIVocabularyAnalysis(value: unknown): AIVocabularyAnalys
     if (!isRecord(example) || ['english', 'vietnamese', 'context'].some((field) => typeof example[field] !== 'string' || !String(example[field]).trim())) {
       throw new Error('Mỗi ví dụ cần có câu tiếng Anh, bản dịch và ngữ cảnh.');
     }
-    return { english: example.english as string, vietnamese: example.vietnamese as string, context: example.context as string };
+    const reference = String(example.english).trim();
+    const alternatives: AcceptedAnswer[] = [{ text: reference, meaning: 'Reference answer.', source: 'reference' }];
+    const seen = new Set([normalizeForEvaluation(reference)]);
+    if (Array.isArray(example.acceptedAnswers)) for (const candidate of example.acceptedAnswers) {
+      if (!isRecord(candidate) || typeof candidate.text !== 'string' || typeof candidate.meaning !== 'string' || !['reference', 'ai_generated'].includes(String(candidate.source))) continue;
+      const text = candidate.text.trim();
+      const normalizedText = normalizeForEvaluation(text);
+      if (!text || text.length > 300 || !normalizedText || seen.has(normalizedText)) continue;
+      seen.add(normalizedText);
+      alternatives.push({ text, normalizedText, meaning: candidate.meaning.slice(0, 300), source: 'ai_generated' });
+    }
+    return { english: reference, vietnamese: example.vietnamese as string, context: example.context as string, acceptedAnswers: alternatives };
   });
   return {
     vietnameseMeaning: value.vietnameseMeaning as string,
@@ -110,7 +122,7 @@ export async function analyzeVocabularyWithAI(
     '5. ipa: IPA chuẩn theo giọng đã chọn; có thể cung cấp cả american và british nếu chắc chắn. Không đoán IPA; để trường giọng không chắc là chuỗi rỗng.',
     '6. grammaticalExplanation: giải thích bằng tiếng Việt cấu trúc, mẫu động từ, giới từ, cách chia, giới hạn và lỗi người học thường mắc.',
     '7. usageNote: viết tiếng Việt về sắc thái, mức độ trang trọng, tình huống dùng, đồng nghĩa, trái nghĩa và cụm dễ nhầm.',
-    '8. examples: tạo đúng năm ví dụ tự nhiên, đúng ngữ pháp, có english, vietnamese và context bằng tiếng Việt; dùng ngữ cảnh đa dạng, tránh lặp khuôn câu.',
+    '8. examples: tạo đúng năm ví dụ tự nhiên, đúng ngữ pháp. Mỗi ví dụ gồm english, vietnamese, context và acceptedAnswers. acceptedAnswers luôn chứa câu english làm source=reference, cùng 3–7 cách trả lời tiếng Anh khác tự nhiên, đúng nghĩa/ngữ cảnh/trình độ, meaning ngắn và source=ai_generated. Không tạo câu chỉ liên quan chủ đề, sai ngữ pháp, sai/ngược nghĩa hoặc trùng nhau. Nếu câu yêu cầu dùng chính xác từ/cụm từ thì mọi đáp án phải giữ nguyên từ/cụm từ hoặc biến thể ngữ pháp hợp lệ; nếu là dịch nghĩa thì có thể dùng cách diễn đạt tương đương.',
     'Giữ nguyên nghĩa thực tế, không làm sai nghĩa để đơn giản hóa. Điều chỉnh độ khó của định nghĩa, giải thích và ví dụ theo CEFR. Hỗ trợ cả từ, cụm từ, idiom, phrasal verb và câu tiếng Anh hoàn chỉnh.',
   ].join('\n');
   let lastValidationError = '';

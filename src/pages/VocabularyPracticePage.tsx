@@ -18,6 +18,7 @@ import {
 } from '../data/vocabulary/vocabulary-practice-bank';
 import {
   evaluateVocabularyAnswer,
+  evaluateVocabularyAnswerWithTranslation,
   type VocabularyEvaluation,
 } from '../engine/vocabulary-evaluator';
 import { useProgressStore } from '../store/progress-store';
@@ -51,9 +52,17 @@ function VocabularyFeedback({
 }) {
   const targetMissing = evaluation.status === 'acceptable-meaning';
   const success = evaluation.status === 'correct-target';
+  const manualReview = evaluation.status === 'manual-review';
+  const acceptedAnswers = Array.from(new Set([
+    item.canonicalAnswer.trim(),
+    ...(item.acceptedAnswers ?? []).map((answer) => answer.trim()),
+  ].filter(Boolean)));
+  const alternatives = acceptedAnswers.filter((answer) => answer !== item.canonicalAnswer.trim());
+  const matchedReference = evaluation.result.matchedBy === 'canonical' ||
+    (evaluation.result.matchedAnswer && evaluation.result.matchedAnswer === item.canonicalAnswer);
   return (
     <section
-      className={`vocabulary-feedback ${success ? 'success' : targetMissing ? 'target-missing' : 'error'}`}
+      className={`vocabulary-feedback ${success ? 'success' : targetMissing ? 'target-missing' : 'error'}${manualReview ? ' manual-review' : ''}`}
       role="status"
       aria-live="polite"
     >
@@ -65,15 +74,39 @@ function VocabularyFeedback({
               ? 'Dùng từ mục tiêu chính xác!'
               : targetMissing
                 ? 'Đúng ý, hãy dùng cụm mục tiêu'
+                : manualReview
+                    ? 'Câu cần được xem lại'
                 : 'Chưa đúng lắm'}
           </h2>
-          <span>{success ? '+5 XP' : targetMissing ? '+2 XP' : 'Thử lại không giới hạn'}</span>
+          <span>{success ? '+5 XP' : targetMissing ? '+2 XP' : manualReview ? 'Chưa cộng điểm' : 'Thử lại không giới hạn'}</span>
         </div>
       </header>
       <div className="answer-confirm">
         <small>CÂU CỦA BẠN</small>
         <p>{evaluation.result.userAnswer}</p>
       </div>
+      {(success || targetMissing) && (
+        <p className="accepted-match-label">
+          {matchedReference ? 'Khớp đáp án mẫu · Matched the reference answer' : 'Khớp đáp án thay thế · Matched an accepted alternative'}
+        </p>
+      )}
+      <section className="accepted-answer-review" aria-label="Đáp án và cách diễn đạt được chấp nhận">
+        <div>
+          <small>ĐÁP ÁN MẪU · REFERENCE ANSWER</small>
+          <p>{item.canonicalAnswer}</p>
+        </div>
+        {alternatives.length > 0 && (
+          <details open={manualReview}>
+            <summary>Các đáp án được chấp nhận · Accepted alternatives ({alternatives.length})</summary>
+            <ul>
+              {alternatives.map((alternative) => {
+                const detail = item.acceptedAnswerDetails?.find((answer) => answer.text.trim() === alternative);
+                return <li key={alternative}><span>{alternative}</span>{detail?.meaning && <small>{detail.meaning}</small>}</li>;
+              })}
+            </ul>
+          </details>
+        )}
+      </section>
       {targetMissing && (
         <div className="target-reminder">
           <b>Câu của bạn truyền đạt đúng ý.</b>
@@ -163,6 +196,7 @@ export default function VocabularyPracticePage() {
   const [hintLevel, setHintLevel] = useState(0);
   const [evaluation, setEvaluation] = useState<VocabularyEvaluation>();
   const [shownAnswer, setShownAnswer] = useState(false);
+  const [checkingAnswer, setCheckingAnswer] = useState(false);
   const [targetStreak, setTargetStreak] = useState(0);
   const [stats, setStats] = useState({ attempts: 0, firstTry: 0, target: 0, meaning: 0 });
   const requestedSense = params.get('sense') || undefined;
@@ -361,10 +395,13 @@ export default function VocabularyPracticePage() {
       </div>
     );
   if (!current) return null;
-  const submit = () => {
-    if (!answer.trim()) return;
-    const result = evaluateVocabularyAnswer(answer, current, attempt, false);
+  const submit = async () => {
+    if (!answer.trim() || checkingAnswer) return;
+    setCheckingAnswer(true);
+    const result = await evaluateVocabularyAnswerWithTranslation(answer, current, attempt);
     setEvaluation(result);
+    setCheckingAnswer(false);
+    if (result.status === 'manual-review') return;
     recordVocabularyPractice({
       item: current,
       evaluation: result.result,
@@ -488,8 +525,8 @@ export default function VocabularyPracticePage() {
                   <Eye size={16} /> Tôi chưa biết
                 </button>
               </div>
-              <button className="btn btn-primary" disabled={!answer.trim()} onClick={submit}>
-                Kiểm tra
+              <button className="btn btn-primary" disabled={!answer.trim() || checkingAnswer} onClick={submit}>
+                {checkingAnswer ? 'Đang kiểm tra…' : 'Kiểm tra'}
               </button>
             </div>
           </section>
